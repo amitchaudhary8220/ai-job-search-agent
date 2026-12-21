@@ -275,6 +275,8 @@ def test_api_paste_and_list():
         assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
         state = http.get("/api/state").json()
         assert state["counts"]["review"] == 1 and state["dry_run"] is True
+        assert http.post("/api/drafts/approve-all").json() == {"approved": 1}
+        assert http.get("/api/state").json()["counts"]["approved"] == 1
         upload = http.post("/api/resumes", data={"label": "Full-stack", "use_for": "React + Node"},
                            files={"file": ("fs.pdf", b"%PDF-1.4 fs", "application/pdf")})
         assert upload.status_code == 200

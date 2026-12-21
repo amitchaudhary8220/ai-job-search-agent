@@ -57,6 +57,8 @@
   .resumes input[type=radio] { width: auto; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
   .hint { font-size: 12px; color: var(--muted); }
+  .bulk { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+  .bulk .ask { display: none; } .bulk.asking .ask { display: flex; } .bulk.asking .first { display: none; }
   .last { font-size: 13px; color: var(--muted); margin: -4px 0 6px; }
   .hist { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .hist th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; }
@@ -241,8 +243,35 @@ async function loadLeads() {
   if (view === "history") return loadHistory();
   const leads = await api(`/api/leads?view=${view}`);
   const skipped = state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
-  $("list").innerHTML = leads.length ? leads.map(card).join("") :
+  $("list").innerHTML = leads.length ? (view === "review" ? bulkBar(leads) : "") + leads.map(card).join("") :
     `<p class="empty">${view === "review" ? "Nothing to review. Add a post above, or let the night run collect some." + skipped : "Nothing here yet."}</p>`;
+}
+
+// ---- To review: approve every written email at once (asks first, right in the page) ----
+function bulkBar(leads) {
+  const ready = leads.filter((l) => l.status === "active" && l.email_id && ["draft", "failed"].includes(l.email_status));
+  if (!ready.length) return "";
+  const flagged = ready.filter((l) => l.red_flags.length).length;
+  const goes = state.dry_run ? "Send approved then writes them as test .eml files." :
+               state.gmail_ready ? "They go out from your Gmail at 10:30, or now with Send approved." :
+               "They go out at 10:30 once the Gmail App Password is in .env.";
+  return `<div class="bulk" id="bulk">
+    <div class="row first"><span class="grow">${ready.length} email(s) written and waiting for you${flagged ? ` · ${flagged} with ⚠ warnings` : ""}.</span>
+      <button class="good" data-act="approve-all">Approve all (${ready.length})</button></div>
+    <div class="row ask"><span class="grow"><b>Approve all ${ready.length}?</b>${flagged ? ` ${flagged} of them have ⚠ warnings.` : ""} ${goes}</span>
+      <button class="good" data-act="approve-all-yes">Yes, approve all</button><button data-act="approve-all-no">Cancel</button></div>
+  </div>`;
+}
+
+async function approveAll(button) {
+  await run(button, "Approving...", async () => {
+    for (const c of document.querySelectorAll(".card")) {  // keep edits you typed but did not save
+      if (!c.querySelector('[data-act="approve"]')) continue;
+      await patch(`/api/emails/${c.dataset.email}`, {subject: c.querySelector('[data-f="subject"]').value, body: c.querySelector('[data-f="body"]').value});
+    }
+    const r = await post("/api/drafts/approve-all");
+    say(`Approved ${r.approved} email(s): they are in the Approved tab now (Unapprove there takes one back).`);
+  });
 }
 
 // ---- History: every email that went out, newest first ----
@@ -298,6 +327,11 @@ $("list").addEventListener("click", async (e) => {
     return;
   }
   const act = e.target.dataset.act; if (!act || e.target.tagName === "SELECT") return;
+  if (act.startsWith("approve-all")) {
+    if (act === "approve-all-yes") return approveAll(e.target);
+    $("bulk").classList.toggle("asking", act === "approve-all");
+    return;
+  }
   const cardEl = e.target.closest(".card"), lead = cardEl.dataset.lead, email = cardEl.dataset.email;
   const fields = () => ({subject: cardEl.querySelector('[data-f="subject"]').value, body: cardEl.querySelector('[data-f="body"]').value});
   const actions = {
