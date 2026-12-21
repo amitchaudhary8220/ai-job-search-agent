@@ -196,7 +196,11 @@ Fill every <...> part, then remove the angle brackets.
 - Greeting: "Hi <first name>," when the recruiter's name is known. If it is unknown but the email address
   is plainly one person's first name (upasana@..., rahul.k@...), use that name. Otherwise "Hi,".
 - <role> and <company>: from the post, written naturally (e.g. "SDE II - Backend Developer").
-- Third paragraph: name the skills from the profile that this post asks for most. {resume_focus} Always keep
+- Third paragraph: name the 2-3 skills from the profile that carry the most weight for this post (architecture,
+  scale, background processing, performance, data, GenAI depth) and one result with its number that the second
+  paragraph does not already use. Never list basics every backend developer has, even when the post asks for
+  them: OAuth, JWT, REST APIs, authentication, API security, Git/GitHub, HTML/CSS, Postman, Agile, clean code,
+  debugging. {resume_focus} Always keep
   the GenAI sentence; for AI / LLM roles you may make it longer, with details from the profile. Then one
   "why this company" line about what the company or team does, taken from the post only. If the post says
   nothing about the company, write a short generic line about the role instead.
