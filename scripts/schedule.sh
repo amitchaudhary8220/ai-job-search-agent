@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the app on a timer with macOS launchd (the Mac's built-in cron):
-#   night job  NIGHT_AT (01:00)  Claude reads LinkedIn in Brave, writes the emails, drafts due follow-ups
+#   night job  NIGHT_AT (01:00)  Claude reads LinkedIn in Brave, writes the emails, drafts due follow-ups,
+#                                refreshes data/leads.csv. Only inside NIGHT_WINDOW (.env, default 00:00-05:00).
 #   send job   SEND_AT  (10:30)  sends what is approved (HR reads mail in the morning, not at 2 AM)
 #
 #   scripts/schedule.sh install      (NIGHT_AT=00:30 SEND_AT=10:00 scripts/schedule.sh install to change times)
@@ -59,7 +60,8 @@ case "${1:-}" in
       launchctl bootstrap "gui/$UID" "$AGENTS/$label.plist"
     done
     echo "Scheduled: night job at $NIGHT_AT, send job at $SEND_AT. Logs: data/logs/"
-    echo "If the Mac is asleep at $NIGHT_AT the job runs when it wakes. To wake it on time (plugged in, lid open):"
+    echo "If the Mac sleeps through the night window, the night job is skipped (not run during your day)."
+    echo "To wake the Mac on time (plugged in, lid open, Brave open), run once:"
     wake=$(( (10#${NIGHT_AT%%:*} * 60 + 10#${NIGHT_AT##*:} - 5 + 1440) % 1440 ))
     printf '  sudo pmset repeat wakeorpoweron MTWRFSU %02d:%02d:00\n' $((wake / 60)) $((wake % 60))
     ;;

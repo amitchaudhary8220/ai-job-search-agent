@@ -20,6 +20,7 @@
   button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
   button.good { background: var(--ok); border-color: var(--ok); color: #fff; }
   button.quiet { border-color: transparent; color: var(--muted); }
+  a.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; text-decoration: none; color: var(--ink); }
   button:disabled { opacity: .5; cursor: default; }
   input, textarea, select { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fff; width: 100%; }
   textarea { resize: vertical; }
@@ -76,6 +77,7 @@
     <button id="btnReplies">Check replies</button>
     <button id="btnFollow">Draft follow-ups</button>
     <span class="grow"></span>
+    <a class="btn" href="/api/leads.csv" download>Download CSV</a>
     <button id="btnRefresh" class="quiet">Refresh</button>
   </div>
   <div id="msg" class="msg"></div>

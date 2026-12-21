@@ -7,6 +7,8 @@ Claude does the reading and writing on your Claude subscription; you approve bef
 01:00  night job     Claude (claude CLI + your Brave extension) searches LinkedIn posts, read-only
                      -> keeps posts with an HR email -> the app scores each one against profile.md,
                         drops duplicates and scams, picks a resume, and writes the email
+           (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
+            the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
 morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minutes)
 10:30  send job      sends what you approved: Gmail, resume attached, 15 a day max
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
@@ -35,6 +37,14 @@ morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minute
   both send it.
 - `AUTO_APPROVE_MIN_FIT=0` (default): you approve every email. Set it to 9 to let strong, clean matches go
   out without you, once you trust the drafts.
+
+## CSV
+
+- **Out:** `data/leads.csv` is rewritten after every night run; the page has **Download CSV**; `make export`.
+  Columns: added, company, designation, hr_name, hr_email, location, experience, fit_score, status, first_sent_at...
+- **In:** `uv run outreach-cli import my-list.csv` takes any CSV with an email column (it understands
+  Company / Company Name, Designation / Role / Title, Email / HR Email, Name, Location, Link, Description).
+  Rows go through the same checks (duplicates, valid email), then **Write emails** → approve → send.
 
 ## Commands
 

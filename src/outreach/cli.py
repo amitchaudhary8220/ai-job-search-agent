@@ -2,7 +2,8 @@
 
   uv run outreach-cli night [--range auto|24h|week]   collect from LinkedIn, write emails, draft follow-ups
   uv run outreach-cli collect [--range ...]      only the LinkedIn part (also writes the emails)
-  uv run outreach-cli import FILE     leads from a JSON list (or any text with one JSON list in it)
+  uv run outreach-cli import FILE     leads from a .csv (company, designation, email...) or a JSON list
+  uv run outreach-cli export [FILE]   all leads as CSV (default data/leads.csv)
   uv run outreach-cli draft           write emails for new leads
   uv run outreach-cli followups       check replies, then draft follow-ups that are due
   uv run outreach-cli send            send approved emails (daily limit applies)
@@ -18,6 +19,8 @@ from . import collector, db, pipeline
 
 
 def read_leads(path: Path) -> list[dict]:
+    if path.suffix.lower() == ".csv":
+        return pipeline.leads_from_csv(path)
     return collector.leads_from_text(path.read_text())
 
 
@@ -26,10 +29,13 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     imp = sub.add_parser("import")
     imp.add_argument("file", type=Path)
-    imp.add_argument("--source", default="linkedin")
+    imp.add_argument("--source", default=None, help="default: csv for .csv files, else linkedin")
+    exp = sub.add_parser("export")
+    exp.add_argument("file", type=Path, nargs="?")
     for name in ("collect", "night"):
         sp = sub.add_parser(name)
         sp.add_argument("--range", default="auto", choices=["auto", *collector.RANGES])
+    sub.choices["night"].add_argument("--force", action="store_true", help="run even outside the night window")
     for name in ("draft", "followups", "send", "status"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
@@ -37,13 +43,16 @@ def main(argv: list[str] | None = None) -> None:
     db.init()
     if args.cmd == "import":
         leads = read_leads(args.file)
-        result = pipeline.add_leads(leads, args.source)
+        source = args.source or ("csv" if args.file.suffix.lower() == ".csv" else "linkedin")
+        result = pipeline.add_leads(leads, source)
         print(f"{len(leads)} posts: {len(result['added'])} added, {len(result['duplicates'])} duplicates, "
               f"{len(result['rejected'])} rejected")
     elif args.cmd == "collect":
         result = collector.collect(args.range)
     elif args.cmd == "night":
-        result = {"collect": collector.collect(args.range), "followups": pipeline.draft_followups()}
+        result = collector.night(args.range, force=args.force)
+    elif args.cmd == "export":
+        result = {"csv": str(pipeline.export_csv(args.file))}
     elif args.cmd == "draft":
         result = pipeline.draft_all_new()
     elif args.cmd == "followups":

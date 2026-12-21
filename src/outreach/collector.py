@@ -10,7 +10,9 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timedelta
+from datetime import time as clock_time
 from urllib.parse import quote
 
 from . import db, pipeline
@@ -27,13 +29,55 @@ def _last_file():
     return settings.db_path.parent / "last_collect.txt"
 
 
+def last_collect() -> datetime | None:
+    try:
+        return datetime.fromisoformat(_last_file().read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def window_start(now: datetime | None = None) -> datetime | None:
+    """When the night window we are in began (e.g. today 00:00), or None outside it.
+    Works for windows across midnight too, like 23:00-05:00."""
+    now = now or datetime.now()
+    a, b = (clock_time.fromisoformat(x.strip()) for x in settings.night_window.split("-"))
+    t = now.time()
+    if a <= b:
+        return datetime.combine(now.date(), a) if a <= t < b else None
+    if t >= a:
+        return datetime.combine(now.date(), a)
+    return datetime.combine(now.date() - timedelta(days=1), a) if t < b else None
+
+
+def night(range_key: str = "auto", force: bool = False) -> dict:
+    """The scheduled job: collect (retrying inside the window), draft follow-ups, refresh the CSV.
+    Outside the window it does nothing, so a 1 AM job that macOS runs late at 9 AM (the Mac was asleep)
+    does not spend your Claude plan during your day. --force skips these checks for a manual run."""
+    started = window_start()
+    if not force:
+        if not started:
+            return {"skipped": f"outside the night window {settings.night_window} (use --force to run anyway)"}
+        last = last_collect()
+        if last and last >= started:
+            return {"skipped": f"already collected tonight at {last:%H:%M}"}
+    attempts = []
+    for attempt in range(1, settings.night_attempts + 1):
+        result = collect(range_key)
+        attempts.append(result)
+        error = result.get("message")
+        if not error or "LinkedIn stopped" in error or "already collecting" in error:
+            break  # done, or LinkedIn showed a check: trying again would only look more like a bot
+        retry_at = datetime.now() + timedelta(minutes=settings.night_retry_minutes)
+        if attempt == settings.night_attempts or (not force and window_start(retry_at) != started):
+            break  # no tries left, or the next one would fall outside tonight's window
+        time.sleep(settings.night_retry_minutes * 60)
+    return {"attempts": attempts, "followups": pipeline.draft_followups(), "csv": str(pipeline.export_csv())}
+
+
 def auto_range() -> str:
     """24h if the last good collect was within ~30 hours, else a week (first run, or the Mac missed nights)."""
-    try:
-        last = datetime.fromisoformat(_last_file().read_text().strip())
-    except (OSError, ValueError):
-        return "week"
-    return "24h" if datetime.now() - last < timedelta(hours=30) else "week"
+    last = last_collect()
+    return "24h" if last and datetime.now() - last < timedelta(hours=30) else "week"
 
 
 def search_urls(range_key: str) -> list[str]:

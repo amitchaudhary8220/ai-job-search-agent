@@ -9,6 +9,8 @@ Plain functions, so the web API (app.py), the command line (cli.py) and the test
 """
 
 import contextlib
+import csv
+import io
 import random
 import re
 import threading
@@ -321,6 +323,56 @@ def draft_followups() -> dict:
             db.add_email(con, r["id"], "followup", subject, llm.followup_body(dict(r), r["first_sent"]),
                          "approved" if _auto_ok(r) else "draft")
     return {"drafted": len(rows), "replies": replies}
+
+
+# ---------- CSV: a report out, a list in ----------
+
+CSV_COLUMNS = ["added", "company", "designation", "hr_name", "hr_email", "location", "experience", "posted",
+               "fit_score", "red_flags", "resume", "status", "email_status", "first_sent_at", "note", "post_url"]
+
+# Column names a CSV from anywhere might use -> our field (lowercase, compared after trimming)
+CSV_ALIASES = {
+    "company": ["company", "company name", "organisation", "organization", "employer"],
+    "role": ["designation", "role", "title", "job title", "position", "job"],
+    "hr_email": ["hr_email", "email", "hr email", "e-mail", "mail", "email id", "contact email"],
+    "hr_name": ["hr_name", "hr name", "name", "recruiter", "contact", "contact name"],
+    "location": ["location", "city"],
+    "experience": ["experience", "exp", "years"],
+    "post_url": ["post_url", "link", "url", "job link", "post link"],
+    "post_text": ["post_text", "description", "job description", "jd", "post"],
+    "posted": ["posted"],
+}
+
+
+def csv_text() -> str:
+    """Every lead as CSV: what was collected, what happened to it."""
+    buf = io.StringIO()
+    out = csv.writer(buf)
+    out.writerow(CSV_COLUMNS)
+    for l in sorted(list_leads("all"), key=lambda l: l["id"]):
+        out.writerow([l["created_at"][:16].replace("T", " "), l["company"], l["role"], l["hr_name"], l["hr_email"],
+                      l["location"], l["experience"], l["posted"], l["fit_score"], "; ".join(l["red_flags"]),
+                      l["resume_label"] or "default", l["view"], l["email_status"] or "",
+                      (l["first_sent_at"] or "")[:16].replace("T", " "), l["note"], l["post_url"]])
+    return buf.getvalue()
+
+
+def export_csv(path=None):
+    path = path or settings.db_path.parent / "leads.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(csv_text(), encoding="utf-8-sig")  # the BOM lets Excel show ₹ and Hindi text correctly
+    return path
+
+
+def leads_from_csv(path) -> list[dict]:
+    """Rows of any CSV with at least an email column -> leads for add_leads()."""
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    leads = []
+    for row in rows:
+        norm = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        leads.append({field: next((norm[a] for a in names if norm.get(a)), None) for field, names in CSV_ALIASES.items()})
+    return leads
 
 
 # ---------- what the page shows ----------

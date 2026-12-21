@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from . import collector, db, pipeline
@@ -90,6 +90,13 @@ def index():
 @app.get("/api/state")
 def get_state():
     return pipeline.state()
+
+
+@app.get("/api/leads.csv")
+def leads_csv():
+    from datetime import date
+    return Response("\ufeff" + pipeline.csv_text(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="job-leads-{date.today()}.csv"'})
 
 
 @app.get("/api/leads")

@@ -1,7 +1,7 @@
 # Job Outreach - learning project 5.   Usage: make <target>    e.g.  make run   |   make collect RANGE=week
 RANGE ?= auto
 
-.PHONY: help setup run test collect night send status schedule unschedule schedule-status
+.PHONY: help setup run test collect night send export status schedule unschedule schedule-status
 
 help: ## Show all commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -20,10 +20,13 @@ collect: ## Claude reads LinkedIn in Brave now, then writes emails (RANGE=auto|2
 	uv run outreach-cli collect --range $(RANGE)
 
 night: ## The whole night job now: collect + write emails + follow-ups
-	uv run outreach-cli night --range $(RANGE)
+	uv run outreach-cli night --range $(RANGE) --force
 
 send: ## Send approved emails now (daily limit applies)
 	uv run outreach-cli send
+
+export: ## Write every lead to data/leads.csv
+	uv run outreach-cli export
 
 status: ## How many leads in each tab
 	uv run outreach-cli status

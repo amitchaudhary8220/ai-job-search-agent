@@ -231,3 +231,49 @@ def test_api_paste_and_list():
                            files={"file": ("fs.pdf", b"%PDF-1.4 fs", "application/pdf")})
         assert upload.status_code == 200
         assert http.post("/api/resumes", data={"label": "Bad"}, files={"file": ("x.pdf", b"hello", "application/pdf")}).status_code == 400
+
+
+# ---------- night window + CSV ----------
+
+def test_night_window(monkeypatch):
+    from datetime import datetime as dt
+    monkeypatch.setattr(settings, "night_window", "00:00-05:00")
+    assert collector.window_start(dt(2026, 12, 22, 1, 30)) == dt(2026, 12, 22, 0, 0)
+    assert collector.window_start(dt(2026, 12, 22, 9, 0)) is None         # Mac woke at 9: don't run
+    monkeypatch.setattr(settings, "night_window", "23:00-05:00")         # across midnight
+    assert collector.window_start(dt(2026, 12, 22, 2, 0)) == dt(2026, 12, 21, 23, 0)
+    assert collector.window_start(dt(2026, 12, 22, 23, 30)) == dt(2026, 12, 22, 23, 0)
+
+
+def test_night_skips_outside_window_and_retries_inside(monkeypatch):
+    monkeypatch.setattr(settings, "night_window", "00:00-00:01")
+    from datetime import datetime as dt
+    if collector.window_start(dt.now()) is None:
+        assert "outside the night window" in collector.night()["skipped"]
+    monkeypatch.setattr(settings, "night_window", "00:00-23:59")
+    calls, naps = [], []
+    results = iter([{"message": "claude CLI failed (exit 1): Brave is not open"}, {"found": 0, "added": 0}])
+    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or next(results))
+    monkeypatch.setattr(collector.time, "sleep", naps.append)
+    monkeypatch.setattr(settings, "night_retry_minutes", 0)
+    out = collector.night()
+    assert len(calls) == 2 and len(naps) == 1                        # failed once, retried, succeeded
+    assert out["csv"].endswith("leads.csv")
+    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or {"message": "LinkedIn stopped the run: captcha"})
+    collector.night(force=True)
+    assert len(calls) == 3                                           # a LinkedIn check is never retried
+
+
+def test_csv_export_and_import(tmp_path):
+    pipeline.add_leads([{"post_text": POST}])
+    path = pipeline.export_csv(tmp_path / "out.csv")
+    text = path.read_text(encoding="utf-8-sig")
+    assert text.splitlines()[0].startswith("added,company,designation,hr_name,hr_email")
+    assert "Acme Labs,Backend Engineer,Priya Sharma,priya.hr@acmelabs.example" in text
+
+    mine = tmp_path / "list.csv"
+    mine.write_text("Company Name,Designation,Email,City\nGamma AI,GenAI Engineer,talent@gamma.example,Pune\n"
+                    "Acme Labs,Backend Engineer,priya.hr@acmelabs.example,Noida\n,,not-an-email,\n")
+    report = pipeline.add_leads(pipeline.leads_from_csv(mine), "csv")
+    assert [a["company"] for a in report["added"]] == ["Gamma AI"]
+    assert len(report["duplicates"]) == 1 and len(report["rejected"]) == 1
