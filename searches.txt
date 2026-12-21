@@ -1,6 +1,12 @@
 # LinkedIn searches the collector runs: one per line (it searches POSTS, newest first, in the chosen time range).
-# Keep it to 3-5 lines: each line is one more search page Claude reads on your account.
-hiring backend developer node.js
-hiring genai engineer
-hiring python backend developer
-hiring AI engineer LLM
+# What works (tested by hand on 21 Dec 2026):
+# - Name the cities. LinkedIn has no location filter for posts, and newest-first on a worldwide search means
+#   Claude only sees the last few minutes of posts: at night in India that is all US staffing agencies.
+# - "resume" / "cv" pulls the posts that say "share your resume at <email>".
+# - Two (... OR ...) groups in a line work; three groups with quoted phrases returned nothing at all.
+# Keep it to about 5 lines: each line is one more search page Claude reads on your account.
+node.js resume (noida OR gurgaon OR gurugram OR delhi)
+node.js cv (noida OR gurgaon OR gurugram OR delhi)
+backend resume (noida OR gurgaon OR gurugram OR delhi)
+(genai OR llm OR "generative ai") resume (noida OR gurgaon OR gurugram OR delhi)
+(node.js OR genai OR llm) resume remote india

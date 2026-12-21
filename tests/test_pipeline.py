@@ -251,6 +251,15 @@ def test_history_lists_every_sent_email(smtp):
 
 # ---------- collector + API ----------
 
+def test_searches_keep_cities_and_or_groups():
+    urls = collector.search_urls("24h")
+    assert 3 <= len(urls) <= 6  # each line is one more page read on the real account
+    assert all("datePosted=%22past-24h%22" in u and "sortBy=%22date_posted%22" in u for u in urls)
+    assert "keywords=node.js%20resume%20%28noida%20OR%20gurgaon%20OR%20gurugram%20OR%20delhi%29" in urls[0]
+    prompt = collector.build_prompt("24h", 25)
+    assert "25 posts" in prompt and "{{" not in prompt and "visa status" in prompt
+
+
 def test_collector_reads_claudes_answer():
     assert collector.leads_from_text('Here you go:\n```json\n[{"hr_email": "a@b.example"}]\n```') == [{"hr_email": "a@b.example"}]
     assert collector.leads_from_text("[]") == []
