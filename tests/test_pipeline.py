@@ -47,7 +47,8 @@ def isolated(tmp_path, monkeypatch):
                   resume_label="Main", resume_use_for="any role", dry_run=True, daily_limit=15,
                   send_gap_seconds=0, followup_days=5, same_hr_cooldown_days=30, min_fit_score=6,
                   auto_approve_min_fit=0, gmail_address="me@example.com", gmail_app_password="x",
-                  sender_name="Test Person", sender_phone="+91 00000 00000", sender_linkedin="")
+                  sender_name="Test Person", sender_phone="+91 00000 00000", sender_linkedin="",
+                  mongodb_uri="")  # never reach the real Atlas from a test
     for key, value in values.items():
         monkeypatch.setattr(settings, key, value)
     monkeypatch.setattr(llm, "analyze_post", fake_analyze)
@@ -119,6 +120,16 @@ def test_add_leads_dedupes_and_rejects():
     assert len(same_hr["duplicates"]) == 1  # same HR inside the cooldown
     no_email = pipeline.add_leads([{"post_text": "We are hiring! DM me or comment interested."}])
     assert no_email["rejected"][0]["reason"] == "no HR email in the post text"
+
+
+def test_a_skipped_job_never_comes_back():
+    first = pipeline.add_leads([{"post_text": POST}])["added"][0]   # no post link, like most LinkedIn reads
+    pipeline.skip_lead(first["id"], None)
+    again = pipeline.add_leads([{"post_text": POST}])
+    assert not again["added"] and len(again["duplicates"]) == 1     # the same job, even though it was skipped
+    other_job = POST.replace("Backend Engineer (Node.js, GenAI)", "Data Engineer")
+    monkey = pipeline.add_leads([{"post_text": other_job, "role": "Data Engineer"}])
+    assert len(monkey["added"]) == 1                                # a different job from that HR is still fine
 
 
 def test_resume_picked_per_post_and_attached(tmp_path):
@@ -260,7 +271,7 @@ def test_night_skips_outside_window_and_retries_inside(monkeypatch):
     calls, naps = [], []
     results = iter([{"message": "claude CLI failed (exit 1): Brave is not open"}, {"found": 0, "added": 0}])
     monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or next(results))
-    monkeypatch.setattr(collector.time, "sleep", naps.append)
+    monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=naps.append))
     monkeypatch.setattr(settings, "night_retry_minutes", 0)
     out = collector.night()
     assert len(calls) == 2 and len(naps) == 1                        # failed once, retried, succeeded

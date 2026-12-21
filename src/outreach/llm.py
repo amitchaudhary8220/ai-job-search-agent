@@ -193,11 +193,14 @@ The job seeker (the ONLY facts you may use about them):
 
 Follow the job seeker's own template below closely: same paragraphs, same tone, mostly the same sentences.
 Fill every <...> part, then remove the angle brackets.
-- Greeting: "Hi <first name>," when the recruiter's name is known, otherwise "Hi,".
+- Greeting: "Hi <first name>," when the recruiter's name is known. If it is unknown but the email address
+  is plainly one person's first name (upasana@..., rahul.k@...), use that name. Otherwise "Hi,".
 - <role> and <company>: from the post, written naturally (e.g. "SDE II - Backend Developer").
-- Third paragraph: name the skills from the profile that this post asks for most. {resume_focus} Then one
+- Third paragraph: name the skills from the profile that this post asks for most. {resume_focus} Always keep
+  the GenAI sentence; for AI / LLM roles you may make it longer, with details from the profile. Then one
   "why this company" line about what the company or team does, taken from the post only. If the post says
   nothing about the company, write a short generic line about the role instead.
+- Keep the SDE 2 voice of the second paragraph: ownership, design and measurable impact.
 - The second paragraph may swap a few technologies to match the post, only for ones the profile has.
 - Never claim a skill, number, title or fact that is not in the profile. If the post asks for something the
   profile lacks, leave it out.

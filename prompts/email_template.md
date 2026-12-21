@@ -7,8 +7,8 @@ Hi <first name>,
 
 I'm writing to express my interest in the <role> opportunity at <company>.
 
-I have 3+ years of experience in backend engineering, primarily working with Node.js, TypeScript, Express.js, MongoDB, PostgreSQL, Redis, and BullMQ. In my current role, I have owned the backend architecture of a multi-tenant SaaS platform handling 50M+ annual submissions, building REST APIs, asynchronous processing systems, high-volume data pipelines, reporting workflows, and performance optimizations.
+I have 3+ years of experience in backend engineering, primarily working with Node.js, TypeScript, Express.js, MongoDB, PostgreSQL, Redis, and BullMQ. As an SDE 2 at Jarvis Technology, I own the backend architecture of a multi-tenant SaaS platform handling 50M+ annual submissions, designing REST APIs, asynchronous processing systems, high-volume data pipelines, and reporting workflows, and driving performance work such as cutting 1.1M-row exports from 10-15 minutes to about 2.5 minutes.
 
-I also have hands-on experience with <the skills from the profile that this post asks for most, e.g. Docker and Kubernetes fundamentals, or LLM tool calling and RAG for AI roles> and have worked on designing reliable backend services and optimizing data-intensive workflows. The opportunity to <what this company or team does, taken from the post> at <company> particularly interests me.
+I also have hands-on experience with <the skills from the profile this post asks for most, e.g. REST APIs, authentication with OAuth 2.0 and JWT, and scalable backend architecture> and have worked on designing reliable backend services and optimizing data-intensive workflows. On the GenAI side, I have built LLM-powered features, including an internal Jira assistant that uses tool calling over ~20 Jira APIs and a RAG-based document Q&A system. The opportunity to <what this company or team does, taken from the post, e.g. work on technology powering e-commerce logistics> at <company> particularly interests me.
 
 I've attached my resume for your consideration. I would appreciate the opportunity to discuss how my experience could contribute to the team.

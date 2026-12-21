@@ -54,7 +54,7 @@ def add_leads(items: list[dict], source: str = "manual") -> dict:
         item = {f: _clean(raw.get(f)) for f in TEXT_FIELDS}
         item["post_url"] = clean_url(item["post_url"])
         with db.connect() as con:  # cheap check first, so known duplicates cost no LLM call
-            dup = db.find_duplicate(con, item["post_url"], item["hr_email"])
+            dup = db.find_duplicate(con, item["post_url"], item["hr_email"], item["company"], item["role"])
         if dup:
             report["duplicates"].append({**_brief(item), "same_as": f"#{dup['id']} {dup['company']} - {dup['role']}"})
         else:
@@ -93,7 +93,7 @@ def add_leads(items: list[dict], source: str = "manual") -> dict:
             report["rejected"].append({**_brief(lead), "reason": "no HR email in the post text"})
             continue
         with db.connect() as con:  # check again: the LLM may have found the email, or the batch repeats a post
-            dup = db.find_duplicate(con, lead["post_url"], lead["hr_email"])
+            dup = db.find_duplicate(con, lead["post_url"], lead["hr_email"], lead["company"], lead["role"])
             if dup:
                 report["duplicates"].append({**_brief(lead), "same_as": f"#{dup['id']} {dup['company']} - {dup['role']}"})
                 continue

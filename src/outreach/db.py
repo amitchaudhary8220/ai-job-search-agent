@@ -139,18 +139,28 @@ def resume_for(con, resume_id: int | None) -> dict | None:
 
 # ---------- leads ----------
 
-def find_duplicate(con, post_url: str | None, hr_email: str | None) -> sqlite3.Row | None:
-    """Same post, or the same HR already in play within the cooldown (skipped leads don't count)."""
+def find_duplicate(con, post_url: str | None, hr_email: str | None,
+                   company: str | None = None, role: str | None = None) -> sqlite3.Row | None:
+    """A lead we already have, inside the cooldown:
+      - the same post (by link), or
+      - the same HR still in play (a skipped lead doesn't block a DIFFERENT job from that HR), or
+      - the same HR + company + role, skipped or not: a job you skipped must never come back."""
     if post_url:
         row = con.execute("SELECT * FROM leads WHERE post_url = ?", (post_url,)).fetchone()
         if row:
             return row
-    if hr_email:
-        return con.execute(
-            """SELECT * FROM leads WHERE lower(hr_email) = lower(?) AND status != 'skipped'
-               AND created_at >= ? ORDER BY id DESC LIMIT 1""",
-            (hr_email, days_ago(settings.same_hr_cooldown_days))).fetchone()
-    return None
+    if not hr_email:
+        return None
+    cutoff = days_ago(settings.same_hr_cooldown_days)
+    row = con.execute(
+        """SELECT * FROM leads WHERE lower(hr_email) = lower(?) AND status != 'skipped'
+           AND created_at >= ? ORDER BY id DESC LIMIT 1""", (hr_email, cutoff)).fetchone()
+    if row or not (company and role):
+        return row
+    return con.execute(
+        """SELECT * FROM leads WHERE lower(hr_email) = lower(?) AND lower(trim(company)) = lower(trim(?))
+           AND lower(trim(role)) = lower(trim(?)) AND created_at >= ? ORDER BY id DESC LIMIT 1""",
+        (hr_email, company, role, cutoff)).fetchone()
 
 
 def insert_lead(con, lead: dict) -> int:
