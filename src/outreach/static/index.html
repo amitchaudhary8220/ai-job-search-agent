@@ -4,19 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job outreach</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light"</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;
-  --bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e4ebeb);--muted:light-dark(#5b6470,#93a3a5);
-  --rule:light-dark(#e2e6ea,#22302f);--panel:light-dark(#f5f8f8,#111c1d);--field:light-dark(#ffffff,#0f191a);
-  --teal:light-dark(#0b5d63,#4fc3ca);--band:light-dark(#0b5d63,#0a3a3e);--band-ink:#f2fbfb;--band-dim:light-dark(#b9dcde,#9cc9cc);
-  --good:light-dark(#0f7b55,#3ccf91);--good-bg:light-dark(#e5f5ee,#10291f);
-  --warn:light-dark(#9a5605,#f2b65c);--warn-bg:light-dark(#fdf3e2,#2a2112);
-  --bad:light-dark(#b4231a,#ff8578);--bad-bg:light-dark(#fdecea,#2d1614);
+:root{color-scheme:light;
+  --bg:#f3f7fd;--card:#ffffff;--ink:#122b4a;--muted:#5b7090;
+  --rule:#d9e3f2;--panel:#eaf1fc;--field:#ffffff;
+  --teal:#1f5fd1;--on-accent:#ffffff;--band:linear-gradient(135deg,#1d4fbf,#3a84ea);--band-ink:#ffffff;--band-dim:#dbe8ff;
+  --good:#11845b;--good-bg:#e3f6ee;
+  --warn:#9a5605;--warn-bg:#fff4e0;
+  --bad:#c0301f;--bad-bg:#fdecea;
   --serif:"Libre Caslon Text",Georgia,serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#0b1a33;--card:#10244a;--ink:#e7eeff;--muted:#9fb3d6;
+  --rule:#20396a;--panel:#14305c;--field:#0d1f42;
+  --teal:#74adff;--on-accent:#071530;--band:linear-gradient(135deg,#12398c,#2160d0);--band-ink:#ffffff;--band-dim:#c8dbff;
+  --good:#45d49d;--good-bg:#0f3936;--warn:#ffc46e;--warn-bg:#3a2d14;--bad:#ff9282;--bad-bg:#3e1b25}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);overflow-x:clip}
@@ -29,8 +34,8 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6p
   border:1px solid var(--rule);background:var(--field);color:var(--ink);font-weight:500;cursor:pointer;text-decoration:none;white-space:nowrap}
 button:hover,.btn:hover{border-color:var(--muted)}
 button:disabled{opacity:.5;cursor:default}
-button.primary{background:var(--teal);border-color:var(--teal);color:var(--bg)}
-button.good{background:var(--good);border-color:var(--good);color:var(--bg)}
+button.primary{background:var(--teal);border-color:var(--teal);color:var(--on-accent)}
+button.good{background:var(--good);border-color:var(--good);color:var(--on-accent)}
 button.ghost,.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 button.ghost:hover,.btn.ghost:hover{color:var(--ink);background:var(--panel)}
 .spin::before{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
@@ -44,6 +49,8 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink);background:var(--panel)}
 /* header band */
 .band{background:var(--band);color:var(--band-ink);padding-block:26px 30px}
 .band .top{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:baseline}
+.theme{margin-left:auto;align-self:center;min-height:36px;background:rgb(255 255 255 / .14);border-color:rgb(255 255 255 / .3);color:var(--band-ink)}
+.theme:hover{background:rgb(255 255 255 / .22);border-color:rgb(255 255 255 / .5)}
 .band h1{font:700 clamp(30px,4vw,44px)/1.05 var(--serif);margin:0}
 .band .sub{color:var(--band-dim);font-size:14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
@@ -78,7 +85,7 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink);background:var(--panel)}
 .tab small{margin-left:4px;color:var(--muted);font-weight:500}
 
 /* job cards */
-.card{border:1px solid var(--rule);border-radius:14px;padding:16px 18px;margin-bottom:12px;background:var(--bg);animation:rise .25s ease-out}
+.card{border:1px solid var(--rule);border-radius:14px;padding:16px 18px;margin-bottom:12px;background:var(--card);box-shadow:0 1px 2px rgb(29 79 191 / .06);animation:rise .25s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(4px)}}
 .card .head{display:flex;gap:12px;align-items:flex-start}
 .score{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;
@@ -107,7 +114,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.55 var(--sans);background:var(
 .empty b{display:block;color:var(--ink);font:700 22px/1.2 var(--serif);margin-bottom:6px}
 
 /* history */
-.hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px}
+.hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--card)}
 .hist{width:100%;border-collapse:collapse;table-layout:fixed;min-width:640px}
 .hist th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--rule);background:var(--panel)}
 .hist td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
@@ -118,7 +125,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.55 var(--sans);background:var(
 
 /* side column */
 .side{display:grid;gap:14px}
-.box{border:1px solid var(--rule);border-radius:14px;padding:16px;background:var(--panel)}
+.box{border:1px solid var(--rule);border-radius:14px;padding:16px;background:var(--card)}
 .box h2{font:700 18px/1.2 var(--serif);margin:0 0 10px}
 .box > summary{font:700 18px/1.2 var(--serif);color:var(--ink);list-style:none;display:flex;justify-content:space-between;align-items:center}
 .box > summary::after{content:"+";font:400 22px var(--sans);color:var(--muted)}
@@ -128,12 +135,12 @@ details.post pre{white-space:pre-wrap;font:13px/1.55 var(--sans);background:var(
 .steps li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px}
 .steps b{font-variant-numeric:tabular-nums;color:var(--teal)}
 .resumes{display:grid;gap:10px}
-.resume{display:grid;gap:6px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--rule)}
+.resume{display:grid;gap:6px;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--rule)}
 .resume input{padding:6px 9px;font-size:15px}
 
 /* toasts */
 #toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9;max-width:min(420px,calc(100vw - 32px))}
-.toast{background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0 / .18);font-size:14px;animation:rise .2s ease-out}
+.toast{background:var(--teal);color:var(--on-accent);padding:12px 14px;border-radius:10px;box-shadow:0 6px 24px rgb(29 79 191 / .25);font-size:14px;animation:rise .2s ease-out}
 .toast.error{background:var(--bad);color:#fff}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -144,6 +151,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.55 var(--sans);background:var(
     <div class="top">
       <h1>Job outreach</h1>
       <span class="sub">LinkedIn hiring posts, turned into emails written for each job, sent from your Gmail.</span>
+      <button class="theme" id="theme" aria-label="Switch light or dark mode"></button>
     </div>
     <div class="chips" id="chips"></div>
     <nav class="figs" id="figs" aria-label="Summary"></nav>
@@ -569,6 +577,13 @@ $("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {
   const r = await post("/api/followups/draft");
   say(`Drafted ${r.drafted} follow-up(s) for emails sent ${state.followup_days}+ days ago with no reply. ${r.replies.message || ""}`);
 });
+
+const showTheme = () => { $("theme").textContent = document.documentElement.dataset.theme === "dark" ? "☀ Light mode" : "☾ Dark mode"; };
+$("theme").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; localStorage.setItem("theme", next); showTheme();
+};
+showTheme();
 
 $("btnRefresh").onclick = (e) => run(e.target, "↻", async () => {});
 refresh(true).catch((e) => say(e.message, true));
