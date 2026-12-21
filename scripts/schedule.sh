@@ -80,7 +80,9 @@ case "${1:-}" in
         echo "$label: not scheduled"
       fi
     done
-    pmset -g sched | grep -i wake || echo "no wake time set"
+    pmset -g sched | sed -n '/Repeating power events/,/^$/p' | grep -q . \
+      && pmset -g sched | sed -n '/Repeating power events/,/^$/p' \
+      || echo "no nightly wake set (run the sudo pmset line from: scripts/schedule.sh install)"
     ;;
   run-night)
     launchctl kickstart "gui/$UID/$NIGHT" && echo "Night job started. Follow it: tail -f data/logs/$NIGHT.log"

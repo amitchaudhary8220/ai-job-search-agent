@@ -186,28 +186,49 @@ def name_fits_email(name: str | None, email: str | None) -> bool:
 
 # ---------- job 2: write the first email ----------
 
-DRAFT_SYSTEM = """You write a short email from a job seeker to the recruiter who posted a hiring post on LinkedIn.
+DRAFT_SYSTEM = """You write the first email from a job seeker to the recruiter who posted a hiring post on LinkedIn.
 
 The job seeker (the ONLY facts you may use about them):
 {profile}
 
-Write like a busy engineer: direct, warm, specific.
-- Body: 80-130 words, plain text, short paragraphs. No markdown, no bold, no bullet points.
-- Greeting: "Hi <first name>," if the recruiter's name is known, otherwise "Hi,".
-- First line: the role, the company, and that you saw the post on LinkedIn ("your post" only when the recruiter's name is known).
-- Then 2-3 sentences matching what the post asks for to the job seeker's real experience, with concrete numbers from the profile. Pick what the post needs; do not list everything.
-- If the post asks about notice period, location or years, answer only from the profile; skip it if the profile does not say.
-- Say the resume is attached and ask about next steps. {resume_focus}
-- Never claim a skill, number, title or fact that is not in the profile. If the post wants something the profile lacks, leave it out.
-- No "I hope this email finds you well", no "I am writing to express my interest", no "Dear Sir/Madam".
-- Do NOT write a sign-off or signature: it is added automatically.
-- subject: under 80 characters, role first, ends with "| {name}". Example: "Backend Engineer (Node.js, GenAI) - 3+ yrs | {name}"
+Follow the job seeker's own template below closely: same paragraphs, same tone, mostly the same sentences.
+Fill every <...> part, then remove the angle brackets.
+- Greeting: "Hi <first name>," when the recruiter's name is known, otherwise "Hi,".
+- <role> and <company>: from the post, written naturally (e.g. "SDE II - Backend Developer").
+- Third paragraph: name the skills from the profile that this post asks for most. {resume_focus} Then one
+  "why this company" line about what the company or team does, taken from the post only. If the post says
+  nothing about the company, write a short generic line about the role instead.
+- The second paragraph may swap a few technologies to match the post, only for ones the profile has.
+- Never claim a skill, number, title or fact that is not in the profile. If the post asks for something the
+  profile lacks, leave it out.
+- Plain text, no markdown. Do NOT write a sign-off or signature: it is added automatically.
 
-Return JSON: {{"subject": "...", "body": "..."}}"""
+The template:
+{template}
+
+Return JSON: {{"body": "..."}}"""
+
+
+class EmailBody(BaseModel):
+    body: str
+
+
+def email_template() -> str:
+    path = settings.profile_path.parent / "prompts" / "email_template.md"
+    return re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S).strip()
+
+
+def subject_for(lead: dict) -> str:
+    """Always "Application for <role> at <company>": the same shape as the emails you send by hand."""
+    role = " ".join((lead.get("role") or "the open role").split())
+    company = " ".join((lead.get("company") or "your company").split())
+    return f"Application for {role} at {company}"[:150]
 
 
 def signature() -> str:
-    return "\n".join(x for x in ["Regards,", settings.sender_name, settings.sender_phone, settings.sender_linkedin] if x)
+    # Same layout as your own emails: "Best regards," + name, then phone and LinkedIn on their own lines.
+    parts = ["Best regards,\n" + settings.sender_name] + [x for x in (settings.sender_phone, settings.sender_linkedin) if x]
+    return "\n\n".join(parts)
 
 
 def strip_signoff(body: str) -> str:
@@ -222,9 +243,8 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
     focus = ""
     if resume and resume.get("use_for"):
         focus = (f'The attached resume is the "{resume["label"]}" version (for {resume["use_for"]}): '
-                 "lead with the experience that version is about.")
-    system = DRAFT_SYSTEM.format(profile=profile_text(), name=settings.sender_name or "the job seeker",
-                                 resume_focus=focus)
+                 "lean on the experience that version is about.")
+    system = DRAFT_SYSTEM.format(profile=profile_text(), resume_focus=focus, template=email_template())
     user = "\n".join([
         f"Company: {lead.get('company') or 'unknown'}",
         f"Role: {lead.get('role') or 'unknown'}",
@@ -233,10 +253,8 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
         f"Experience asked: {lead.get('experience') or 'not given'}",
         "", "The post:", lead.get("post_text") or "(no post text)",
     ])
-    draft = ask_json(system, user, EmailDraft, temperature=0.5)
-    draft.subject = " ".join(draft.subject.split())[:120]
-    draft.body = f"{strip_signoff(draft.body)}\n\n{signature()}"
-    return draft
+    body = ask_json(system, user, EmailBody, temperature=0.4).body
+    return EmailDraft(subject=subject_for(lead), body=f"{strip_signoff(body)}\n\n{signature()}")
 
 
 def followup_body(lead: dict, first_sent_at: str) -> str:

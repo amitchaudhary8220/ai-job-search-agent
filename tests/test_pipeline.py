@@ -146,7 +146,13 @@ def test_signature_added_once():
     pipeline.add_leads([{"post_text": POST}])
     pipeline.draft_all_new()
     body = pipeline.list_leads("review")[0]["body"]
-    assert body.count("Regards,") == 1 and "Best regards" not in body and body.endswith("+91 00000 00000")
+    assert body.count("Best regards,") == 1 and body.endswith("Best regards,\nTest Person\n\n+91 00000 00000")
+
+
+def test_subject_and_template_match_your_own_emails():
+    assert llm.subject_for({"role": "SDE II  - Backend", "company": "Skeps"}) == "Application for SDE II - Backend at Skeps"
+    template = llm.email_template()
+    assert template.startswith("Hi <first name>,") and "<!--" not in template
 
 
 def test_auto_approve_only_strong_clean_matches(monkeypatch):
