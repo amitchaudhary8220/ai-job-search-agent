@@ -57,6 +57,15 @@
   .resumes input[type=radio] { width: auto; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
   .hint { font-size: 12px; color: var(--muted); }
+  .last { font-size: 13px; color: var(--muted); margin: -4px 0 6px; }
+  .hist { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .hist th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  .hist td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .hist tr.h { cursor: pointer; } .hist tr.h:hover td { background: #fafbfc; }
+  .hist tr.b td { background: #fafbfc; }
+  .hist tr.b pre { white-space: pre-wrap; font: 13px/1.5 inherit; margin: 0; }
+  .hist .sub { font-size: 12px; color: var(--muted); }
+  .hist td { overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -80,6 +89,7 @@
     <a class="btn" href="/api/leads.csv" download>Download CSV</a>
     <button id="btnRefresh" class="quiet">Refresh</button>
   </div>
+  <div id="lastCollect" class="last"></div>
   <div id="msg" class="msg"></div>
 
   <details class="panel" id="pastePanel">
@@ -109,11 +119,15 @@
 </main>
 
 <script>
-const VIEWS = [["review", "To review"], ["approved", "Approved"], ["sent", "Sent"], ["replied", "Replied"], ["skipped", "Skipped"], ["all", "All"]];
-let view = "review", state = null, poll = null;
+const VIEWS = [["review", "To review"], ["approved", "Approved"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"]];
+// The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
+const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
+let view = fromHash(), state = null, poll = null, sentRows = [];
+const openRows = new Set();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const when = (iso) => iso ? new Date(iso).toLocaleString("en-IN", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
+const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "";
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {headers: opts.body && !(opts.body instanceof FormData) ? {"content-type": "application/json"} : {}, ...opts});
@@ -142,6 +156,13 @@ async function refresh() {
   $("model").textContent = s.model + (s.auto_approve_min_fit ? ` · auto-approve ${s.auto_approve_min_fit}+` : " · you approve every email");
   $("btnSend").textContent = s.plan.count ? (s.dry_run ? `Write ${s.plan.count} test .eml files` : `Send approved (${s.plan.count})`) : "Send approved";
   $("btnSend").title = s.plan.message || "";
+  const lc = s.last_collect;
+  $("lastCollect").innerHTML = lc ? `Last LinkedIn collect: <b>${when(lc.at)}</b> · <span class="${lc.ok ? "" : "error"}">${esc(lc.text)}</span>`
+                                  : "No LinkedIn collect yet: the night job runs one, or click Collect.";
+  if (!view) {  // first visit with no #tab: open where the work is
+    view = s.counts.review ? "review" : s.counts.approved ? "approved" : s.counts.history ? "history" : "review";
+    history.replaceState(null, "", "#" + view);
+  }
   $("tabs").innerHTML = VIEWS.map(([v, name]) =>
     `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" ? ` (${s.counts[v] || 0})` : ""}</button>`).join("");
   renderResumes();
@@ -217,15 +238,65 @@ function card(l) {
 }
 
 async function loadLeads() {
+  if (view === "history") return loadHistory();
   const leads = await api(`/api/leads?view=${view}`);
+  const skipped = state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
   $("list").innerHTML = leads.length ? leads.map(card).join("") :
-    `<p class="empty">${view === "review" ? "Nothing to review. Add a post above, or let the night run collect some." : "Nothing here yet."}</p>`;
+    `<p class="empty">${view === "review" ? "Nothing to review. Add a post above, or let the night run collect some." + skipped : "Nothing here yet."}</p>`;
+}
+
+// ---- History: every email that went out, newest first ----
+async function loadHistory() {
+  sentRows = await api("/api/history");
+  if (!$("histSearch")) {  // build the frame once, so typing in the search box survives the 3 s refreshes
+    $("list").innerHTML = `
+      <div class="row" style="margin-bottom:10px"><input id="histSearch" class="grow" placeholder="Search company, role, HR name or email"><span id="histCount" class="hint"></span></div>
+      <table class="hist"><colgroup><col style="width:110px"><col><col style="width:26%"><col style="width:80px"><col style="width:150px"><col style="width:160px"></colgroup><thead><tr><th>Sent</th><th>Company · role</th><th>To</th><th>Email</th><th>Resume</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table>`;
+    $("histSearch").addEventListener("input", renderHistory);
+  }
+  renderHistory();
+}
+
+function outcome(r) {
+  if (r.outcome === "replied") return '<span class="badge live">replied</span>';
+  if (r.outcome === "bounced") return '<span class="badge bad">bounced</span>';
+  if (r.kind === "followup") return '<span class="badge">follow-up sent</span>';
+  if (r.outcome === "followed_up") return `<span class="badge">followed up ${day(r.followup_sent_at)}</span>`;
+  const due = r.followup_due <= new Date().toISOString().slice(0, 10);
+  return `<span class="badge">waiting</span><div class="sub">${due ? "follow-up due now" : `follow-up on ${day(r.followup_due)}`}</div>`;
+}
+
+function renderHistory() {
+  const q = $("histSearch").value.trim().toLowerCase();
+  const rows = sentRows.filter((r) => !q || [r.company, r.role, r.hr_name, r.hr_email].some((x) => (x || "").toLowerCase().includes(q)));
+  const companies = new Set(sentRows.map((r) => (r.company || "").toLowerCase())).size;
+  $("histCount").textContent = sentRows.length ? `${sentRows.length} email(s) to ${companies} compan${companies === 1 ? "y" : "ies"}` : "";
+  $("histBody").innerHTML = rows.length ? rows.map((r) => `
+    <tr class="h" data-id="${r.id}">
+      <td>${day(r.sent_at)}<div class="sub">${new Date(r.sent_at).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"})}</div></td>
+      <td><b>${esc(r.company || "Unknown")}</b><div>${esc(r.role || "")}</div>${r.location ? `<div class="sub">${esc(r.location)}</div>` : ""}</td>
+      <td>${esc(r.hr_name || "")}<div class="sub">${esc(r.hr_email)}</div></td>
+      <td>${r.kind === "followup" ? "Follow-up" : "First"}</td>
+      <td>${esc(r.attached || "")}</td>
+      <td>${outcome(r)}</td>
+    </tr>
+    <tr class="b" data-for="${r.id}" ${openRows.has(r.id) ? "" : "hidden"}><td colspan="6">
+      <div class="sub" style="margin-bottom:6px">Subject: <b>${esc(r.subject)}</b>${r.post_url ? ` · <a href="${esc(r.post_url)}" target="_blank" rel="noopener">post ↗</a>` : ""}</div>
+      <pre>${esc(r.body)}</pre></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "No email has been sent yet. Each one you send shows up here: who, which company and role, and what happened after."}</td></tr>`;
 }
 
 // ---- events (one listener per area, like event delegation in any vanilla JS app) ----
-$("tabs").addEventListener("click", (e) => { const v = e.target.dataset.view; if (v) { view = v; refresh(); } });
+$("tabs").addEventListener("click", (e) => { const v = e.target.dataset.view; if (v) v === view ? refresh() : (location.hash = v); });
+window.addEventListener("hashchange", () => { view = fromHash() || "review"; refresh(); });
 
 $("list").addEventListener("click", async (e) => {
+  const row = e.target.closest("tr.h");
+  if (row && !e.target.closest("a")) {  // History: click a row to read the email that went out
+    const id = Number(row.dataset.id), body = document.querySelector(`tr.b[data-for="${id}"]`);
+    body.hidden = !body.hidden; body.hidden ? openRows.delete(id) : openRows.add(id);
+    return;
+  }
   const act = e.target.dataset.act; if (!act || e.target.tagName === "SELECT") return;
   const cardEl = e.target.closest(".card"), lead = cardEl.dataset.lead, email = cardEl.dataset.email;
   const fields = () => ({subject: cardEl.querySelector('[data-f="subject"]').value, body: cardEl.querySelector('[data-f="body"]').value});

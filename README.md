@@ -38,6 +38,17 @@ morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minute
 - `AUTO_APPROVE_MIN_FIT=0` (default): you approve every email. Set it to 9 to let strong, clean matches go
   out without you, once you trust the drafts.
 
+## The page
+
+- Tabs: **To review** (drafts), **Approved** (waiting for 10:30), **History**, **Skipped**, **All**. The open tab is
+  in the URL (`/#history`), so a refresh keeps it; with no tab in the URL it opens where the work is.
+- **History** lists every email that really went out (a dry run's .eml files don't count): date, company, role,
+  who it went to, first email or follow-up, which resume, and what happened after (waiting with the follow-up
+  date, followed up, replied, bounced). Click a row to read the email; the search box filters by company,
+  role, name or address.
+- Under the buttons: when the last LinkedIn collect ran and what it found (kept in `data/last_collect.json`,
+  so it survives a refresh, a restart and the night job).
+
 ## CSV
 
 - **Out:** `data/leads.csv` is rewritten after every night run; the page has **Download CSV**; `make export`.

@@ -29,6 +29,24 @@ def _last_file():
     return settings.db_path.parent / "last_collect.txt"
 
 
+def _summary_file():
+    return settings.db_path.parent / "last_collect.json"
+
+
+def save_summary(ok: bool, text: str) -> None:
+    """What the last collect did, for the page: survives refreshes, restarts and the night job's own process."""
+    _summary_file().parent.mkdir(parents=True, exist_ok=True)
+    _summary_file().write_text(json.dumps({"at": db.now(), "ok": ok, "text": text}))
+
+
+def last_collect_summary() -> dict | None:
+    try:
+        return json.loads(_summary_file().read_text())
+    except (OSError, ValueError):
+        done = last_collect()  # a collect from before this summary file existed: at least say when
+        return {"at": done.isoformat(timespec="seconds"), "ok": True, "text": "finished (details in data/logs)"} if done else None
+
+
 def last_collect() -> datetime | None:
     try:
         return datetime.fromisoformat(_last_file().read_text().strip())
@@ -152,10 +170,13 @@ def collect(range_key: str = "auto", max_posts: int | None = None, draft: bool =
             result["drafts"] = pipeline.draft_all_new()
         COLLECT_STATE["last"] = (f"LinkedIn ({range_key}): {len(leads)} posts with an email, {result['added']} new, "
                                  f"{result['duplicates']} already known" +
-                                 (f", {result['drafts']['drafted']} emails written" if result.get("drafts") else ""))
+                                 (f", {result['drafts']['drafted']} emails written" if result.get("drafts") else "") +
+                                 (f", {result['drafts']['auto_approved']} auto-approved" if result.get("drafts", {}).get("auto_approved") else ""))
+        save_summary(True, COLLECT_STATE["last"])
         return result
     except Exception as e:  # noqa: BLE001  the page shows it; the night log keeps it
         COLLECT_STATE["last"] = f"Collect failed: {e}"
+        save_summary(False, COLLECT_STATE["last"])
         return {"message": str(e), "log": str(log)}
     finally:
         COLLECT_STATE["running"] = False

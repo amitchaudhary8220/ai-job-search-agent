@@ -92,6 +92,11 @@ def get_state():
     return pipeline.state()
 
 
+@app.get("/api/history")
+def get_history():
+    return pipeline.history()
+
+
 @app.get("/api/leads.csv")
 def leads_csv():
     from datetime import date

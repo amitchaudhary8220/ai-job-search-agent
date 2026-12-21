@@ -181,6 +181,7 @@ def test_dry_run_sends_nothing():
     result = approve_all_and_send()
     assert len(result["files"]) == 1 and not result["sent"]
     assert pipeline.list_leads("approved")[0]["email_status"] == "approved"  # still waiting for a real send
+    assert pipeline.history() == []  # a test .eml file is not a sent email
 
 
 def test_live_send_then_followup_in_same_thread(smtp):
@@ -227,6 +228,27 @@ def test_replied_lead_gets_no_followup(smtp, monkeypatch):
     assert [l["company"] for l in pipeline.list_leads("replied")] == ["Acme Labs"]
 
 
+def test_history_lists_every_sent_email(smtp):
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    approve_all_and_send()
+    rows = pipeline.history()
+    assert {(r["company"], r["role"], r["hr_email"]) for r in rows} == {
+        ("Acme Labs", "Backend Engineer", "priya.hr@acmelabs.example"),
+        ("Beta Corp", "Python Backend Developer", "jobs@betacorp.example")}
+    assert all(r["outcome"] == "waiting" and r["followup_due"] and r["attached"] == "Main" for r in rows)
+
+    with db.connect() as con:  # Acme: no answer for 6 days, so it gets a follow-up; Beta replied
+        con.execute("""UPDATE emails SET sent_at = ? WHERE kind = 'first' AND lead_id =
+                       (SELECT id FROM leads WHERE company = 'Acme Labs')""", (db.days_ago(6),))
+        con.execute("UPDATE leads SET status = 'replied' WHERE company = 'Beta Corp'")
+    pipeline.draft_followups()
+    pipeline.approve_all_drafts()
+    pipeline.send_approved()
+    rows = pipeline.history()
+    assert [(r["company"], r["kind"], r["outcome"]) for r in rows] == [  # newest first
+        ("Acme Labs", "followup", "followed_up"), ("Beta Corp", "first", "replied"), ("Acme Labs", "first", "followed_up")]
+
+
 # ---------- collector + API ----------
 
 def test_collector_reads_claudes_answer():
@@ -248,6 +270,9 @@ def test_api_paste_and_list():
                            files={"file": ("fs.pdf", b"%PDF-1.4 fs", "application/pdf")})
         assert upload.status_code == 200
         assert http.post("/api/resumes", data={"label": "Bad"}, files={"file": ("x.pdf", b"hello", "application/pdf")}).status_code == 400
+        assert http.get("/api/history").json() == [] and state["last_collect"] is None
+        collector.save_summary(True, "LinkedIn (24h): 1 posts with an email, 1 new")  # survives a restart: it is a file
+        assert http.get("/api/state").json()["last_collect"]["text"].endswith("1 new")
 
 
 # ---------- night window + CSV ----------

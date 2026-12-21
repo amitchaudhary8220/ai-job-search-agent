@@ -375,6 +375,35 @@ def leads_from_csv(path) -> list[dict]:
     return leads
 
 
+# ---------- history: every email that went out ----------
+
+def history() -> list[dict]:
+    """One row per sent email (first emails and follow-ups), newest first, with what happened after."""
+    from datetime import datetime, timedelta
+    with db.connect() as con:
+        rows = [dict(r) for r in con.execute("""
+            SELECT e.id, e.kind, e.subject, e.body, e.sent_at, e.attached,
+                   l.id AS lead_id, l.company, l.role, l.hr_name, l.hr_email, l.status AS lead_status, l.note,
+                   l.post_url, l.location,
+                   (SELECT MAX(sent_at) FROM emails f WHERE f.lead_id = l.id AND f.kind = 'followup'
+                    AND f.status = 'sent') AS followup_sent_at
+            FROM emails e JOIN leads l ON l.id = e.lead_id
+            WHERE e.status = 'sent'
+            ORDER BY e.sent_at DESC, e.id DESC""")]
+    for r in rows:
+        if r["lead_status"] in ("replied", "bounced"):
+            r["outcome"] = r["lead_status"]
+        elif r["kind"] == "followup":
+            r["outcome"] = "followed_up"
+        elif r["followup_sent_at"]:
+            r["outcome"] = "followed_up"
+        else:
+            r["outcome"] = "waiting"
+            due = datetime.fromisoformat(r["sent_at"]) + timedelta(days=settings.followup_days)
+            r["followup_due"] = due.date().isoformat()
+    return rows
+
+
 # ---------- what the page shows ----------
 
 def view_of(lead: dict) -> str:
@@ -403,9 +432,10 @@ def state() -> dict:
         sent_today = db.sent_today(con)
         resumes = db.list_resumes(con)
     model = f"claude {settings.claude_model}" if settings.llm_backend == "claude" else f"inception {settings.model}"
-    from .collector import COLLECT_STATE
+    from .collector import COLLECT_STATE, last_collect_summary
     return {"dry_run": settings.dry_run, "gmail_ready": settings.gmail_ready, "model": model, "collect": COLLECT_STATE,
             "daily_limit": settings.daily_limit, "sent_today": sent_today, "min_fit_score": settings.min_fit_score,
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
-            "counts": Counter(view_of(l) for l in leads), "send": SEND_STATE, "plan": send_plan(),
+            "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
+            "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(),
             "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}
