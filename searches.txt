@@ -1,0 +1,6 @@
+# LinkedIn searches the collector runs: one per line (it searches POSTS, newest first, in the chosen time range).
+# Keep it to 3-5 lines: each line is one more search page Claude reads on your account.
+hiring backend developer node.js
+hiring genai engineer
+hiring python backend developer
+hiring AI engineer LLM

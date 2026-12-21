@@ -1,0 +1,90 @@
+"""All settings come from .env (Python's version of process.env + the dotenv package).
+
+load_dotenv() does NOT overwrite variables that already exist, so INCEPTION_API_KEY
+from ~/.zshrc wins over a missing line in .env.
+
+`settings` is one shared object: other modules read settings.x when they need it, and tests
+can swap a value with monkeypatch.setattr(settings, "x", ...).
+"""
+
+import os
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]  # .../05-job-outreach
+load_dotenv(ROOT / ".env")
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+def _int(name: str, default: int) -> int:
+    return int(_env(name, str(default)) or default)
+
+
+def _flag(name: str, default: bool) -> bool:
+    return _env(name, str(default)).lower() in ("1", "true", "yes", "on")
+
+
+def _path(name: str, default: str) -> Path:
+    p = Path(os.path.expanduser(_env(name, default)))
+    return p if p.is_absolute() else ROOT / p
+
+
+@dataclass
+class Settings:
+    # LLM. "claude" = the claude CLI on your subscription (default). "inception" = Mercury API, like projects 1-4.
+    llm_backend: str = field(default_factory=lambda: _env("LLM_BACKEND", "claude").lower())
+    claude_model: str = field(default_factory=lambda: _env("CLAUDE_MODEL", "sonnet"))
+    claude_bin: str = field(default_factory=lambda: _env("CLAUDE_BIN") or shutil.which("claude") or "claude")
+    inception_api_key: str = field(default_factory=lambda: _env("INCEPTION_API_KEY"))
+    model: str = field(default_factory=lambda: _env("INCEPTION_MODEL", "mercury-2.5"))
+
+    # Who the email is from (the signature is built from these, never written by the LLM)
+    sender_name: str = field(default_factory=lambda: _env("SENDER_NAME"))
+    sender_phone: str = field(default_factory=lambda: _env("SENDER_PHONE"))
+    sender_linkedin: str = field(default_factory=lambda: _env("SENDER_LINKEDIN"))
+
+    # Gmail: an App Password (Google Account > Security > App passwords), never your real password
+    gmail_address: str = field(default_factory=lambda: _env("GMAIL_ADDRESS"))
+    gmail_app_password: str = field(default_factory=lambda: _env("GMAIL_APP_PASSWORD").replace(" ", ""))
+
+    resume_path: Path = field(default_factory=lambda: _path("RESUME_PATH", "resume.pdf"))  # the first resume
+    resume_label: str = field(default_factory=lambda: _env("RESUME_LABEL", "Main"))
+    resume_use_for: str = field(default_factory=lambda: _env("RESUME_USE_FOR", "any role"))
+    profile_path: Path = field(default_factory=lambda: _path("PROFILE_PATH", "profile.md"))
+    db_path: Path = field(default_factory=lambda: _path("DB_PATH", "data/outreach.db"))
+    outbox_dir: Path = field(default_factory=lambda: _path("OUTBOX_DIR", "data/outbox"))
+
+    # What the LinkedIn collector looks for (the searches themselves are in searches.txt)
+    target_roles: str = field(default_factory=lambda: _env(
+        "TARGET_ROLES", "Backend / Node.js / Python / GenAI / AI / LLM engineer roles, or full-stack with Node.js;"
+                        " about 2-6 years of experience; India or remote"))
+    collect_max_posts: int = field(default_factory=lambda: _int("COLLECT_MAX_POSTS", 40))
+
+    # Safety rails
+    dry_run: bool = field(default_factory=lambda: _flag("DRY_RUN", True))           # true = write .eml files, send nothing
+    daily_limit: int = field(default_factory=lambda: _int("DAILY_LIMIT", 15))       # emails per day, first + follow-ups
+    send_gap_seconds: int = field(default_factory=lambda: _int("SEND_GAP_SECONDS", 20))
+    followup_days: int = field(default_factory=lambda: _int("FOLLOWUP_DAYS", 5))
+    same_hr_cooldown_days: int = field(default_factory=lambda: _int("SAME_HR_COOLDOWN_DAYS", 30))
+    min_fit_score: int = field(default_factory=lambda: _int("MIN_FIT_SCORE", 6))    # "Draft all" skips weaker matches
+    # 0 = off (you approve every email). 9 = drafts for posts scored 9-10 with no red flags are approved automatically.
+    auto_approve_min_fit: int = field(default_factory=lambda: _int("AUTO_APPROVE_MIN_FIT", 0))
+
+    # Mail servers (overridable so tests can point at a local fake server)
+    smtp_host: str = field(default_factory=lambda: _env("SMTP_HOST", "smtp.gmail.com"))
+    smtp_port: int = field(default_factory=lambda: _int("SMTP_PORT", 465))
+    smtp_ssl: bool = field(default_factory=lambda: _flag("SMTP_SSL", True))
+    imap_host: str = field(default_factory=lambda: _env("IMAP_HOST", "imap.gmail.com"))
+
+    @property
+    def gmail_ready(self) -> bool:
+        return bool(self.gmail_address and self.gmail_app_password)
+
+
+settings = Settings()

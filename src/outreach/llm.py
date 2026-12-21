@@ -1,0 +1,250 @@
+"""The two LLM jobs: read a hiring post (extract + score), and write the first email.
+
+Two backends, picked with LLM_BACKEND in .env:
+  claude     (default) runs the `claude` CLI in headless mode, so it uses your Claude subscription.
+             No tools, no MCP servers, a JSON schema: Claude can only answer, never act.
+  inception  Mercury through the OpenAI SDK, like projects 1-4 (needs INCEPTION_API_KEY).
+
+The LLM never decides facts on its own:
+  - the HR email must literally appear in the post (checked in code, not trusted to the model),
+  - the email may only use facts from profile.md, and the signature is added by code.
+"""
+
+import json
+import re
+import subprocess
+import tempfile
+
+from pydantic import BaseModel, ValidationError, field_validator
+
+from .config import settings
+
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+SIGNOFF_RE = re.compile(r"^((best|kind|warm|warmest)\s+)?(regards|wishes)\b|^(thanks|thank you|sincerely|cheers)[,!.]?$",
+                        re.I)
+
+_client = None
+
+
+def client():
+    """The OpenAI-SDK client for Inception (only built if you use that backend)."""
+    global _client
+    if _client is None:
+        from openai import OpenAI
+        _client = OpenAI(base_url="https://api.inceptionlabs.ai/v1", api_key=settings.inception_api_key,
+                         timeout=60)
+    return _client
+
+
+def profile_text() -> str:
+    """profile.md without <!-- comments --> (the comments are notes to you, not facts)."""
+    return re.sub(r"<!--.*?-->", "", settings.profile_path.read_text(), flags=re.S).strip()
+
+
+# ---------- shapes the LLM must return ----------
+
+class PostAnalysis(BaseModel):
+    company: str | None = None
+    role: str | None = None
+    hr_name: str | None = None
+    hr_email: str | None = None
+    location: str | None = None
+    experience: str | None = None
+    fit_score: int = 0
+    fit_reason: str = ""
+    red_flags: list[str] = []
+    looks_like_scam: bool = False
+    resume: str | None = None  # label of the resume that fits this job best
+
+    @field_validator("fit_score", mode="before")
+    @classmethod
+    def clamp(cls, v):
+        try:
+            return max(0, min(10, int(v)))
+        except (TypeError, ValueError):
+            return 0
+
+
+class EmailDraft(BaseModel):
+    subject: str
+    body: str
+
+
+def ask_json(system: str, user: str, shape: type[BaseModel], temperature: float = 0.2) -> BaseModel:
+    """Ask for JSON in `shape`, validated with pydantic. Tries up to 3 times."""
+    ask = _ask_claude if settings.llm_backend == "claude" else _ask_inception
+    last_error = None
+    for _ in range(3):
+        try:
+            return ask(system, user, shape, temperature)
+        except (ValidationError, ValueError) as e:
+            last_error = e
+    raise ValueError(f"the LLM did not return a valid {shape.__name__}: {last_error}")
+
+
+def _ask_claude(system: str, user: str, shape: type[BaseModel], temperature: float) -> BaseModel:
+    cmd = [settings.claude_bin, "-p", "--model", settings.claude_model,
+           "--system-prompt", system,
+           "--tools", "",                 # no tools: it can read and answer, nothing else
+           "--strict-mcp-config",         # no MCP servers (no Chrome, no Drive...)
+           "--disable-slash-commands", "--no-session-persistence",
+           "--output-format", "json", "--json-schema", json.dumps(shape.model_json_schema())]
+    # Run from an empty folder so no project CLAUDE.md gets mixed into the prompt.
+    done = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=240,
+                          cwd=tempfile.gettempdir())
+    try:
+        out = json.loads(done.stdout)
+    except json.JSONDecodeError:
+        raise ValueError(f"claude CLI failed (exit {done.returncode}): {(done.stderr or done.stdout)[:300]}")
+    if out.get("is_error"):
+        raise ValueError(f"claude CLI error: {str(out.get('result'))[:300]}")
+    data = out.get("structured_output")
+    return shape.model_validate(data) if data is not None else _parse(out.get("result") or "", shape)
+
+
+def _ask_inception(system: str, user: str, shape: type[BaseModel], temperature: float) -> BaseModel:
+    from openai import BadRequestError
+    params = {"model": settings.model, "temperature": temperature, "max_tokens": 1200,
+              "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+              "response_format": {"type": "json_schema",
+                                  "json_schema": {"name": shape.__name__, "schema": shape.model_json_schema()}}}
+    try:
+        text = client().chat.completions.create(**params).choices[0].message.content or ""
+    except BadRequestError:  # this model refuses schemas: ask for plain JSON instead
+        params.pop("response_format")
+        text = client().chat.completions.create(**params).choices[0].message.content or ""
+    return _parse(text, shape)
+
+
+def _parse(text: str, shape: type[BaseModel]) -> BaseModel:
+    match = re.search(r"\{.*\}", text, re.S)
+    return shape.model_validate_json(match.group(0) if match else text)
+
+
+# ---------- job 1: read a post ----------
+
+def emails_in(text: str) -> list[str]:
+    return list(dict.fromkeys(e.rstrip(".") for e in EMAIL_RE.findall(text or "")))
+
+
+def pick_email(candidate: str | None, text: str) -> str | None:
+    """The email to use must be one that is really in the post. One email in the post = that one."""
+    found = {e.lower(): e for e in emails_in(text)}
+    if candidate and candidate.strip().lower() in found:
+        return found[candidate.strip().lower()]
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
+ANALYZE_SYSTEM = """You screen LinkedIn hiring posts for one job seeker.
+
+The job seeker:
+{profile}
+
+Read the post and return JSON with:
+- company: the hiring company (the consultancy's name if the client is not named)
+- role: the job title in the post that best fits the job seeker, short
+- hr_name: the person to write to, if the post names them (often the post's author), else null
+- hr_email: where to send the application. It MUST be one of these, copied exactly: {emails}. null if none fits.
+- location, experience: as written in the post, e.g. "Bengaluru / Remote", "3-6 years"; null if not given
+- fit_score: 0-10. 8-10 = role, stack and years all match. 5-7 = partial match. 0-4 = wrong stack, wrong seniority, not a software job.
+- fit_reason: one short sentence written to the job seeker as "you" (e.g. "Your Node.js and Redis work matches; they want 5+ years.")
+- red_flags: short phrases, [] if none. Flag: asks for a fee or payment; contact only by WhatsApp/Telegram; years far from the job seeker's; the post seems older than 3 weeks; a personal email domain for a large company.
+- looks_like_scam: true only if the post asks for money or is clearly not a real job
+- resume: which of the job seeker's resumes fits this job best. Copy one label exactly from: {resumes}
+
+Never invent anything that is not in the post."""
+
+
+def describe_resumes(resumes: list[dict]) -> str:
+    return "; ".join(f'"{r["label"]}" (use for: {r["use_for"] or "any role"})' for r in resumes) or "[] (use null)"
+
+
+def analyze_post(text: str, resumes: list[dict], posted: str | None = None) -> PostAnalysis:
+    emails = emails_in(text)
+    system = ANALYZE_SYSTEM.format(profile=profile_text(), emails=emails or "[] (there is no email: use null)",
+                                   resumes=describe_resumes(resumes))
+    age = f"LinkedIn shows it was posted {posted} ago.\n\n" if posted else ""
+    result = ask_json(system, f"{age}The post:\n\n{text}", PostAnalysis)
+    result.hr_email = pick_email(result.hr_email, text)
+    labels = {r["label"].lower(): r["label"] for r in resumes}
+    result.resume = labels.get((result.resume or "").strip().lower())  # an unknown label = use the default
+    return result
+
+
+SHARED_INBOX_RE = re.compile(r"^(hr|jobs?|careers?|hiring|talent|recruit\w*|resumes?|cvs?|apply|people|team|info|ta)([._-]|$)", re.I)
+
+
+def name_fits_email(name: str | None, email: str | None) -> bool:
+    """Greet the post's author by name only if the email reaches them: their own address, or a shared inbox.
+    "Hi Pranav" sent to upasana@company.com would be wrong."""
+    if not name or not email:
+        return False
+    local = email.split("@")[0].lower()
+    first = re.sub(r"[^a-z]", "", name.split()[0].lower())
+    return bool(first and first in local) or bool(SHARED_INBOX_RE.match(local))
+
+
+# ---------- job 2: write the first email ----------
+
+DRAFT_SYSTEM = """You write a short email from a job seeker to the recruiter who posted a hiring post on LinkedIn.
+
+The job seeker (the ONLY facts you may use about them):
+{profile}
+
+Write like a busy engineer: direct, warm, specific.
+- Body: 80-130 words, plain text, short paragraphs. No markdown, no bold, no bullet points.
+- Greeting: "Hi <first name>," if the recruiter's name is known, otherwise "Hi,".
+- First line: the role, the company, and that you saw the post on LinkedIn ("your post" only when the recruiter's name is known).
+- Then 2-3 sentences matching what the post asks for to the job seeker's real experience, with concrete numbers from the profile. Pick what the post needs; do not list everything.
+- If the post asks about notice period, location or years, answer only from the profile; skip it if the profile does not say.
+- Say the resume is attached and ask about next steps. {resume_focus}
+- Never claim a skill, number, title or fact that is not in the profile. If the post wants something the profile lacks, leave it out.
+- No "I hope this email finds you well", no "I am writing to express my interest", no "Dear Sir/Madam".
+- Do NOT write a sign-off or signature: it is added automatically.
+- subject: under 80 characters, role first, ends with "| {name}". Example: "Backend Engineer (Node.js, GenAI) - 3+ yrs | {name}"
+
+Return JSON: {{"subject": "...", "body": "..."}}"""
+
+
+def signature() -> str:
+    return "\n".join(x for x in ["Regards,", settings.sender_name, settings.sender_phone, settings.sender_linkedin] if x)
+
+
+def strip_signoff(body: str) -> str:
+    """Drop a sign-off paragraph the model added anyway, so the signature never appears twice."""
+    paragraphs = [p for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
+    while paragraphs and SIGNOFF_RE.match(paragraphs[-1].strip().splitlines()[0].strip()):
+        paragraphs.pop()
+    return "\n\n".join(paragraphs)
+
+
+def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
+    focus = ""
+    if resume and resume.get("use_for"):
+        focus = (f'The attached resume is the "{resume["label"]}" version (for {resume["use_for"]}): '
+                 "lead with the experience that version is about.")
+    system = DRAFT_SYSTEM.format(profile=profile_text(), name=settings.sender_name or "the job seeker",
+                                 resume_focus=focus)
+    user = "\n".join([
+        f"Company: {lead.get('company') or 'unknown'}",
+        f"Role: {lead.get('role') or 'unknown'}",
+        f"Recruiter's name: {lead.get('hr_name') or 'unknown'}",
+        f"Location: {lead.get('location') or 'not given'}",
+        f"Experience asked: {lead.get('experience') or 'not given'}",
+        "", "The post:", lead.get("post_text") or "(no post text)",
+    ])
+    draft = ask_json(system, user, EmailDraft, temperature=0.5)
+    draft.subject = " ".join(draft.subject.split())[:120]
+    draft.body = f"{strip_signoff(draft.body)}\n\n{signature()}"
+    return draft
+
+
+def followup_body(lead: dict, first_sent_at: str) -> str:
+    """The follow-up is a fixed template: short, polite, nothing for an LLM to get wrong."""
+    greeting = f"Hi {lead['hr_name'].split()[0]}," if lead.get("hr_name") else "Hi,"
+    sent_on = first_sent_at[:10]
+    from datetime import date
+    sent_on = date.fromisoformat(sent_on).strftime("%-d %b")
+    return (f"{greeting}\n\nFollowing up on my email from {sent_on} about the {lead.get('role') or 'open'} role"
+            f" at {lead.get('company') or 'your company'}. I'm still very interested and happy to share anything"
+            f" else you need.\n\nMy resume is attached again for convenience.\n\n{signature()}")

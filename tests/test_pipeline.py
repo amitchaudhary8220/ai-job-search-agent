@@ -1,0 +1,233 @@
+"""Pipeline tests with a fake LLM and a local fake SMTP server: nothing leaves this Mac.
+
+Run:  uv run pytest -q
+"""
+
+import socket
+from email import message_from_bytes, policy
+
+import pytest
+from aiosmtpd.controller import Controller
+from fastapi.testclient import TestClient
+
+from outreach import collector, db, llm, mailer, pipeline
+from outreach.config import settings
+
+POST = """Author: Priya Sharma - Talent Acquisition at Acme Labs
+
+We're hiring a Backend Engineer (Node.js, GenAI) in Noida, 3-5 years.
+Send your resume to priya.hr@acmelabs.example with subject "Backend Engineer"."""
+
+POST_2 = """Author: Rahul Verma - Engineering Manager at Beta Corp
+
+Hiring: Python Backend Developer, Bengaluru, 2-6 yrs. Mail CVs to jobs@betacorp.example"""
+
+
+def fake_analyze(text, resumes, posted=None):
+    acme = "Acme" in text
+    return llm.PostAnalysis(company="Acme Labs" if acme else "Beta Corp",
+                            role="Backend Engineer" if acme else "Python Backend Developer",
+                            hr_name="Priya Sharma" if acme else "Rahul Verma",
+                            hr_email="made.up@nowhere.example",  # a hallucination: code must replace it
+                            fit_score=9 if acme else 7, fit_reason="good match",
+                            red_flags=[] if acme else ["personal email domain"],
+                            resume="GenAI" if acme else None)
+
+
+def fake_draft(lead, resume):
+    return llm.EmailDraft(subject=f"{lead['role']} | Test Person",
+                          body=f"Hi {lead['hr_name'].split()[0]},\n\nShort email.\n\nBest regards,\nTest")
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    resume = tmp_path / "main.pdf"
+    resume.write_bytes(b"%PDF-1.4 main resume")
+    values = dict(db_path=tmp_path / "t.db", outbox_dir=tmp_path / "outbox", resume_path=resume,
+                  resume_label="Main", resume_use_for="any role", dry_run=True, daily_limit=15,
+                  send_gap_seconds=0, followup_days=5, same_hr_cooldown_days=30, min_fit_score=6,
+                  auto_approve_min_fit=0, gmail_address="me@example.com", gmail_app_password="x",
+                  sender_name="Test Person", sender_phone="+91 00000 00000", sender_linkedin="")
+    for key, value in values.items():
+        monkeypatch.setattr(settings, key, value)
+    monkeypatch.setattr(llm, "analyze_post", fake_analyze)
+    monkeypatch.setattr(llm, "draft_first_email", lambda lead, resume: _with_sig(fake_draft(lead, resume)))
+    monkeypatch.setattr(mailer, "find_replies", lambda checks: {})
+    db.init()
+
+
+def _with_sig(draft):
+    draft.body = f"{llm.strip_signoff(draft.body)}\n\n{llm.signature()}"
+    return draft
+
+
+class Inbox:
+    def __init__(self):
+        self.messages = []
+
+    async def handle_DATA(self, server, session, envelope):
+        self.messages.append(message_from_bytes(envelope.content, policy=policy.default))
+        return "250 OK"
+
+
+@pytest.fixture
+def smtp(monkeypatch):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    inbox = Inbox()
+    ctl = Controller(inbox, hostname="127.0.0.1", port=port)
+    ctl.start()
+    monkeypatch.setattr(settings, "smtp_host", "127.0.0.1")
+    monkeypatch.setattr(settings, "smtp_port", port)
+    monkeypatch.setattr(settings, "smtp_ssl", False)
+    monkeypatch.setattr(settings, "dry_run", False)
+    yield inbox
+    ctl.stop()
+
+
+def approve_all_and_send():
+    pipeline.draft_all_new()
+    pipeline.approve_all_drafts()
+    return pipeline.send_approved()
+
+
+# ---------- reading posts ----------
+
+def test_email_must_come_from_the_post():
+    assert llm.pick_email("PRIYA.HR@acmelabs.example", POST) == "priya.hr@acmelabs.example"
+    assert llm.pick_email("made.up@nowhere.example", POST) == "priya.hr@acmelabs.example"  # only one in the post
+    assert llm.pick_email("x@y.example", "two: a@b.example and c@d.example") is None        # ambiguous: no guess
+    assert llm.pick_email(None, "no email here, DM me") is None
+
+
+def test_greeting_name_only_when_the_email_reaches_them():
+    assert llm.name_fits_email("Priya Sharma", "priya.hr@acmelabs.example")
+    assert llm.name_fits_email("Rahul Verma", "jobs@betacorp.example")          # shared inbox: the author posted it
+    assert llm.name_fits_email("Neha Kapoor", "careers.neha@orbitly.example")
+    assert not llm.name_fits_email("Pranav Jambare", "upasana@nimbuspost.com")  # someone else's inbox
+    pipeline.add_leads([{"post_text": POST.replace("priya.hr@", "upasana@"), "hr_name": "Priya Sharma"}])
+    assert pipeline.list_leads("all")[0]["hr_name"] is None
+
+
+def test_add_leads_dedupes_and_rejects():
+    first = pipeline.add_leads([{"post_text": POST, "post_url": "https://www.linkedin.com/feed/update/urn:li:activity:1/?x=1"}])
+    assert len(first["added"]) == 1 and first["added"][0]["hr_email"] == "priya.hr@acmelabs.example"
+    again = pipeline.add_leads([{"post_text": POST, "post_url": "https://www.linkedin.com/feed/update/urn:li:activity:1"}])
+    assert len(again["duplicates"]) == 1  # same post (tracking params and slash ignored)
+    same_hr = pipeline.add_leads([{"post_text": POST + "\nAlso hiring SDE 2.", "post_url": "https://x/2"}])
+    assert len(same_hr["duplicates"]) == 1  # same HR inside the cooldown
+    no_email = pipeline.add_leads([{"post_text": "We are hiring! DM me or comment interested."}])
+    assert no_email["rejected"][0]["reason"] == "no HR email in the post text"
+
+
+def test_resume_picked_per_post_and_attached(tmp_path):
+    genai = tmp_path / "genai.pdf"
+    genai.write_bytes(b"%PDF-1.4 genai resume")
+    with db.connect() as con:
+        db.add_resume(con, "GenAI", "AI / LLM roles", str(genai))
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    leads = {l["company"]: l for l in pipeline.list_leads("all")}
+    assert leads["Acme Labs"]["resume_label"] == "GenAI"
+    assert leads["Beta Corp"]["resume_id"] is None  # LLM picked nothing: the default (Main) is used
+    result = approve_all_and_send()  # dry run
+    files = {p: open(p, "rb").read() for p in result["files"]}
+    acme = next(b for p, b in files.items() if "acme" in p)
+    beta = next(b for p, b in files.items() if "beta" in p)
+    attachment = lambda raw: next(message_from_bytes(raw, policy=policy.default).iter_attachments())
+    assert attachment(acme).get_content() == b"%PDF-1.4 genai resume"
+    assert attachment(beta).get_content() == b"%PDF-1.4 main resume"
+    assert attachment(acme).get_filename() == "Test_Person_Resume.pdf"
+
+
+# ---------- drafts ----------
+
+def test_signature_added_once():
+    pipeline.add_leads([{"post_text": POST}])
+    pipeline.draft_all_new()
+    body = pipeline.list_leads("review")[0]["body"]
+    assert body.count("Regards,") == 1 and "Best regards" not in body and body.endswith("+91 00000 00000")
+
+
+def test_auto_approve_only_strong_clean_matches(monkeypatch):
+    monkeypatch.setattr(settings, "auto_approve_min_fit", 7)
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    result = pipeline.draft_all_new()
+    assert result["drafted"] == 2 and result["auto_approved"] == 1  # Beta has a red flag: you decide
+    assert [l["company"] for l in pipeline.list_leads("approved")] == ["Acme Labs"]
+
+
+# ---------- sending ----------
+
+def test_dry_run_sends_nothing():
+    pipeline.add_leads([{"post_text": POST}])
+    result = approve_all_and_send()
+    assert len(result["files"]) == 1 and not result["sent"]
+    assert pipeline.list_leads("approved")[0]["email_status"] == "approved"  # still waiting for a real send
+
+
+def test_live_send_then_followup_in_same_thread(smtp):
+    pipeline.add_leads([{"post_text": POST}])
+    result = approve_all_and_send()
+    assert result["sent"] == ["Acme Labs <priya.hr@acmelabs.example>"]
+    first = smtp.messages[0]
+    assert first["To"] == "priya.hr@acmelabs.example"
+    assert next(first.iter_attachments()).get_filename() == "Test_Person_Resume.pdf"
+
+    assert pipeline.draft_followups()["drafted"] == 0  # too early
+    with db.connect() as con:
+        con.execute("UPDATE emails SET sent_at = ? WHERE kind = 'first'", (db.days_ago(6),))
+    assert pipeline.draft_followups()["drafted"] == 1
+    pipeline.approve_all_drafts()
+    pipeline.send_approved()
+    followup = smtp.messages[1]
+    assert followup["Subject"].startswith("Re: ")
+    assert followup["In-Reply-To"] == first["Message-ID"]
+    assert pipeline.draft_followups()["drafted"] == 0  # only one follow-up, ever
+
+
+def test_daily_limit_and_claimed_emails(smtp, monkeypatch):
+    monkeypatch.setattr(settings, "daily_limit", 1)
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    assert len(approve_all_and_send()["sent"]) == 1
+    assert pipeline.send_approved()["message"] == "daily limit of 1 reached"
+    assert len(smtp.messages) == 1
+
+    monkeypatch.setattr(settings, "daily_limit", 5)
+    with db.connect() as con:  # pretend another process (the 10:30 job) already claimed it
+        con.execute("UPDATE emails SET status = 'sending', sent_at = ? WHERE status = 'approved'", (db.now(),))
+    pipeline.send_approved()
+    assert len(smtp.messages) == 1  # nobody gets the same email twice
+
+
+def test_replied_lead_gets_no_followup(smtp, monkeypatch):
+    pipeline.add_leads([{"post_text": POST}])
+    approve_all_and_send()
+    with db.connect() as con:
+        con.execute("UPDATE emails SET sent_at = ? WHERE kind = 'first'", (db.days_ago(6),))
+    monkeypatch.setattr(mailer, "find_replies", lambda checks: {"priya.hr@acmelabs.example": "replied"})
+    assert pipeline.draft_followups()["drafted"] == 0
+    assert [l["company"] for l in pipeline.list_leads("replied")] == ["Acme Labs"]
+
+
+# ---------- collector + API ----------
+
+def test_collector_reads_claudes_answer():
+    assert collector.leads_from_text('Here you go:\n```json\n[{"hr_email": "a@b.example"}]\n```') == [{"hr_email": "a@b.example"}]
+    assert collector.leads_from_text("[]") == []
+    with pytest.raises(RuntimeError, match="captcha"):
+        collector.leads_from_text('{"error": "captcha page"}')
+
+
+def test_api_paste_and_list():
+    from outreach.app import app
+    with TestClient(app) as http:
+        assert http.post("/api/leads/paste", json={"text": POST}).json()["added"][0]["company"] == "Acme Labs"
+        lead = http.get("/api/leads?view=review").json()[0]
+        assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
+        state = http.get("/api/state").json()
+        assert state["counts"]["review"] == 1 and state["dry_run"] is True
+        upload = http.post("/api/resumes", data={"label": "Full-stack", "use_for": "React + Node"},
+                           files={"file": ("fs.pdf", b"%PDF-1.4 fs", "application/pdf")})
+        assert upload.status_code == 200
+        assert http.post("/api/resumes", data={"label": "Bad"}, files={"file": ("x.pdf", b"hello", "application/pdf")}).status_code == 400

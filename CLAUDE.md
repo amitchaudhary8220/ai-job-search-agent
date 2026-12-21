@@ -1,0 +1,14 @@
+# Job Outreach: notes for Claude
+
+The user's job-application mailer. It can send real email as the user, so:
+
+- Never send real email (DRY_RUN=false + a Gmail App Password) unless the user asks in chat for that send.
+  Test sending against a local fake server: `uv run python -m aiosmtpd -n -l 127.0.0.1:1025`, then start the app
+  with `SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_SSL=false DRY_RUN=false GMAIL_APP_PASSWORD=local-test-only`.
+- For experiments use a scratch database: `DB_PATH=/some/tmp/e2e.db OUTBOX_DIR=/some/tmp/outbox PORT=8766 uv run outreach`.
+  `data/outreach.db` holds the user's real leads.
+- Never ask for or handle the Gmail App Password: the user puts it in `.env` themselves.
+- LinkedIn is read-only and low-volume (it is the user's real account): change `prompts/linkedin_collect.md`
+  or `searches.txt` only with care, and never add liking, commenting, connecting, messaging or Easy Apply.
+- `profile.md` is the only source of facts for emails: add only what the user has built or confirmed.
+- Tests: `uv run pytest -q` (fake LLM, fake SMTP).

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Outreach</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e3e6eb;
+    --brand: #2f5bea; --ok: #12805c; --warn: #b54708; --bad: #c4321c; --soft: #eef2ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 20px; margin: 0; }
+  a { color: var(--brand); }
+  button, select, input, textarea { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: #c5cbd5; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.good { background: var(--ok); border-color: var(--ok); color: #fff; }
+  button.quiet { border-color: transparent; color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea, select { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fff; width: 100%; }
+  textarea { resize: vertical; }
+  .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eceff3; color: var(--muted); white-space: nowrap; }
+  .badge.dry { background: #fff4e5; color: var(--warn); font-weight: 600; }
+  .badge.live { background: #e7f6ee; color: var(--ok); font-weight: 600; }
+  .badge.bad { background: #fdecea; color: var(--bad); }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .panel > summary { cursor: pointer; font-weight: 600; }
+  .msg { min-height: 20px; color: var(--muted); white-space: pre-wrap; }
+  .msg.error { color: var(--bad); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 16px 0 12px; flex-wrap: wrap; }
+  .tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+  .tab.on { color: var(--ink); border-bottom-color: var(--brand); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+  .card header { display: flex; gap: 10px; align-items: center; }
+  .card .title { flex: 1; font-size: 15px; }
+  .fit { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: #eceff3; flex: none; }
+  .fit.hi { background: #e7f6ee; color: var(--ok); } .fit.mid { background: #fff4e5; color: var(--warn); } .fit.lo { background: #fdecea; color: var(--bad); }
+  .meta { color: var(--muted); font-size: 13px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .meta select { width: auto; padding: 2px 6px; font-size: 13px; }
+  .reason { margin: 4px 0; }
+  .flags { color: var(--warn); margin: 4px 0; font-size: 13px; }
+  .error { color: var(--bad); font-size: 13px; }
+  details.post summary { color: var(--muted); cursor: pointer; font-size: 13px; }
+  details.post pre { white-space: pre-wrap; font: 13px/1.5 inherit; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+  .email { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; display: grid; gap: 8px; }
+  .email .kind { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1; }
+  .resumes td { padding: 4px 6px 4px 0; vertical-align: middle; }
+  .resumes input[type=radio] { width: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .hint { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Job Outreach</h1>
+    <span id="mode" class="badge"></span>
+    <span id="today" class="badge"></span>
+    <span id="gmail" class="badge"></span>
+    <span id="model" class="badge"></span>
+  </div>
+
+  <div class="bar">
+    <select id="range" style="width:auto"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
+    <button id="btnCollect" class="primary">Collect from LinkedIn</button>
+    <button id="btnDraft">Write emails for new leads</button>
+    <button id="btnSend" class="good">Send approved</button>
+    <button id="btnReplies">Check replies</button>
+    <button id="btnFollow">Draft follow-ups</button>
+    <span class="grow"></span>
+    <button id="btnRefresh" class="quiet">Refresh</button>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <details class="panel" id="pastePanel">
+    <summary>Add a post by hand</summary>
+    <p class="hint">Copy a LinkedIn (or any) hiring post and paste it here. Claude reads it, finds the HR email in the text, scores the fit and picks a resume.</p>
+    <textarea id="pasteText" rows="6" placeholder="Paste the whole post, including the author's name"></textarea>
+    <div class="row" style="margin-top:8px">
+      <input id="pasteUrl" class="grow" placeholder="Post link (optional, stops it being added twice)">
+      <button id="btnPaste" class="primary">Add</button>
+    </div>
+  </details>
+
+  <details class="panel" id="resumePanel">
+    <summary>Resumes <span id="resumeCount" class="badge"></span></summary>
+    <p class="hint">Add one PDF per flavour (GenAI, Backend, Full-stack...). "Use for" tells Claude which jobs each one suits; it picks one per post and the email leads with that side of your experience. HR always sees the file as <i>Your_Name_Resume.pdf</i>.</p>
+    <table class="resumes" id="resumeTable"></table>
+    <div class="row" style="margin-top:10px">
+      <input id="rLabel" placeholder="Label, e.g. GenAI" style="max-width:160px">
+      <input id="rUse" class="grow" placeholder="Use for, e.g. AI / LLM / GenAI / ML engineer roles">
+      <input id="rFile" type="file" accept="application/pdf" style="max-width:230px">
+      <button id="btnResume" class="primary">Add resume</button>
+    </div>
+  </details>
+
+  <nav class="tabs" id="tabs"></nav>
+  <div id="list"></div>
+</main>
+
+<script>
+const VIEWS = [["review", "To review"], ["approved", "Approved"], ["sent", "Sent"], ["replied", "Replied"], ["skipped", "Skipped"], ["all", "All"]];
+let view = "review", state = null, poll = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const when = (iso) => iso ? new Date(iso).toLocaleString("en-IN", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {headers: opts.body && !(opts.body instanceof FormData) ? {"content-type": "application/json"} : {}, ...opts});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+const post = (path, body) => api(path, {method: "POST", body: body === undefined ? undefined : JSON.stringify(body)});
+const patch = (path, body) => api(path, {method: "PATCH", body: JSON.stringify(body)});
+
+function say(text, isError = false) { $("msg").textContent = text; $("msg").className = "msg" + (isError ? " error" : ""); }
+
+async function run(button, label, fn) {
+  const old = button.textContent; button.disabled = true; button.textContent = label;
+  try { await fn(); } catch (e) { say(e.message, true); } finally { button.disabled = false; button.textContent = old; await refresh(); }
+}
+
+async function refresh() {
+  state = await api("/api/state");
+  const s = state;
+  $("mode").className = "badge " + (s.dry_run ? "dry" : "live");
+  $("mode").textContent = s.dry_run ? "DRY RUN: nothing is sent" : "LIVE: sends from Gmail";
+  $("today").textContent = `Sent today ${s.sent_today}/${s.daily_limit}`;
+  $("gmail").className = "badge" + (s.gmail_ready ? "" : " bad");
+  $("gmail").textContent = s.gmail_ready ? "Gmail connected" : "Gmail not set";
+  $("model").textContent = s.model + (s.auto_approve_min_fit ? ` · auto-approve ${s.auto_approve_min_fit}+` : " · you approve every email");
+  $("btnSend").textContent = s.plan.count ? (s.dry_run ? `Write ${s.plan.count} test .eml files` : `Send approved (${s.plan.count})`) : "Send approved";
+  $("btnSend").title = s.plan.message || "";
+  $("tabs").innerHTML = VIEWS.map(([v, name]) =>
+    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" ? ` (${s.counts[v] || 0})` : ""}</button>`).join("");
+  renderResumes();
+  $("btnCollect").disabled = s.collect.running;
+  if (s.send.running || s.collect.running) {
+    say(s.collect.running ? `${s.collect.last} (started ${when(s.collect.started)}; Claude is working in its own Brave tab, this takes a few minutes)`
+                          : `Sending ${s.send.done}/${s.send.total}... ${s.send.last}`);
+    if (!poll) poll = setInterval(refresh, 3000);
+  } else if (poll) { clearInterval(poll); poll = null; say(s.collect.last && !s.send.total ? s.collect.last : `Done. ${s.send.last}`); }
+  await loadLeads();
+}
+
+function renderResumes() {
+  const rs = state.resumes;
+  $("resumeCount").textContent = rs.length;
+  $("resumeTable").innerHTML = rs.length ? rs.map((r) => `
+    <tr data-id="${r.id}">
+      <td><label title="Default"><input type="radio" name="def" ${r.is_default ? "checked" : ""} data-act="default"></label></td>
+      <td><input value="${esc(r.label)}" data-f="label" style="width:140px"></td>
+      <td style="width:100%"><input value="${esc(r.use_for)}" data-f="use_for"></td>
+      <td>${r.missing ? '<span class="error">file missing</span>' : `<a href="/api/resumes/${r.id}/file" target="_blank">View</a>`}</td>
+      <td><button data-act="save">Save</button></td>
+      <td><button class="quiet" data-act="delete">Delete</button></td>
+    </tr>`).join("") : '<tr><td class="hint">No resume yet: add one below.</td></tr>';
+}
+
+function resumeSelect(lead) {
+  const opts = state.resumes.map((r) => `<option value="${r.id}" ${lead.resume_id === r.id ? "selected" : ""}>${esc(r.label)}${r.is_default ? " (default)" : ""}</option>`);
+  return `<label>Resume <select data-act="resume">${!lead.resume_id ? '<option value="" selected>default</option>' : '<option value="">default</option>'}${opts.join("")}</select></label>`;
+}
+
+function card(l) {
+  const fit = l.fit_score ?? "?";
+  const fitClass = l.fit_score == null ? "" : l.fit_score >= 8 ? "hi" : l.fit_score >= 5 ? "mid" : "lo";
+  const status = l.status !== "active" ? l.status : (l.email_status || "no email yet");
+  const editable = l.status === "active" && l.email_id && ["draft", "approved", "failed"].includes(l.email_status);
+  let email = "";
+  if (l.status === "active" && !l.email_id) {
+    email = `<div class="email"><div class="row"><button class="primary" data-act="draft">Write email</button><button class="quiet" data-act="skip">Skip</button></div></div>`;
+  } else if (editable) {
+    email = `<div class="email">
+      <span class="kind">${l.kind === "followup" ? "Follow-up" : "First email"}${l.email_status === "approved" ? " · approved" : ""}</span>
+      ${l.error ? `<span class="error">Not sent: ${esc(l.error)}</span>` : ""}
+      <input data-f="subject" value="${esc(l.subject)}">
+      <textarea data-f="body" rows="${Math.min(18, (l.body || "").split("\n").length + 2)}">${esc(l.body)}</textarea>
+      <div class="row">
+        ${l.email_status === "approved" ? '<button data-act="unapprove">Unapprove</button>' : '<button class="good" data-act="approve">Approve</button>'}
+        <button data-act="save">Save edits</button>
+        ${l.kind === "first" ? '<button data-act="draft">Rewrite</button>' : ""}
+        <span class="grow"></span>
+        <button class="quiet" data-act="skip">Skip this job</button>
+      </div></div>`;
+  } else if (l.email_id) {
+    email = `<div class="email"><details class="post"><summary>${l.kind === "followup" ? "Follow-up" : "Email"} sent ${when(l.email_sent_at)}${l.first_sent_at && l.kind === "followup" ? ` (first email ${when(l.first_sent_at)})` : ""}: ${esc(l.subject)}</summary><pre>${esc(l.body)}</pre></details></div>`;
+  }
+  const restore = l.status !== "active" ? `<div class="row" style="margin-top:6px"><span class="hint grow">${esc(l.note || "")}</span><button data-act="restore">Restore</button></div>` : "";
+  return `<article class="card" data-lead="${l.id}" data-email="${l.email_id || ""}">
+    <header><span class="fit ${fitClass}" title="Fit score">${fit}</span>
+      <div class="title"><b>${esc(l.company || "Unknown company")}</b> · ${esc(l.role || "role?")}</div>
+      <span class="badge">${esc(status)}</span></header>
+    <div class="meta">
+      <span>${esc(l.hr_name || "")} <a href="mailto:${esc(l.hr_email)}">${esc(l.hr_email)}</a></span>
+      ${l.location ? `<span>${esc(l.location)}</span>` : ""}${l.experience ? `<span>${esc(l.experience)}</span>` : ""}
+      ${l.posted ? `<span>posted ${esc(l.posted)}</span>` : ""}
+      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">post ↗</a>` : ""}
+      ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
+    </div>
+    ${l.fit_reason ? `<p class="reason">${esc(l.fit_reason)}</p>` : ""}
+    ${l.red_flags.length ? `<p class="flags">⚠ ${l.red_flags.map(esc).join(" · ")}</p>` : ""}
+    ${l.post_text ? `<details class="post"><summary>Post</summary><pre>${esc(l.post_text)}</pre></details>` : ""}
+    ${email}${restore}
+  </article>`;
+}
+
+async function loadLeads() {
+  const leads = await api(`/api/leads?view=${view}`);
+  $("list").innerHTML = leads.length ? leads.map(card).join("") :
+    `<p class="empty">${view === "review" ? "Nothing to review. Add a post above, or let the night run collect some." : "Nothing here yet."}</p>`;
+}
+
+// ---- events (one listener per area, like event delegation in any vanilla JS app) ----
+$("tabs").addEventListener("click", (e) => { const v = e.target.dataset.view; if (v) { view = v; refresh(); } });
+
+$("list").addEventListener("click", async (e) => {
+  const act = e.target.dataset.act; if (!act || e.target.tagName === "SELECT") return;
+  const cardEl = e.target.closest(".card"), lead = cardEl.dataset.lead, email = cardEl.dataset.email;
+  const fields = () => ({subject: cardEl.querySelector('[data-f="subject"]').value, body: cardEl.querySelector('[data-f="body"]').value});
+  const actions = {
+    draft: ["Writing...", () => post(`/api/leads/${lead}/draft`)],
+    save: ["Saving...", () => patch(`/api/emails/${email}`, fields())],
+    approve: ["Approving...", async () => { await patch(`/api/emails/${email}`, fields()); await post(`/api/emails/${email}/approve`); }],
+    unapprove: ["...", () => post(`/api/emails/${email}/unapprove`)],
+    skip: ["...", () => post(`/api/leads/${lead}/skip`, {})],
+    restore: ["...", () => post(`/api/leads/${lead}/restore`)],
+  };
+  if (actions[act]) await run(e.target, ...actions[act]);
+});
+
+$("list").addEventListener("change", async (e) => {
+  if (e.target.dataset.act !== "resume") return;
+  const lead = e.target.closest(".card").dataset.lead;
+  try { await patch(`/api/leads/${lead}/resume`, {resume_id: e.target.value ? Number(e.target.value) : null}); say("Resume changed. Click Rewrite if the email should lead with that side."); }
+  catch (err) { say(err.message, true); }
+});
+
+$("resumeTable").addEventListener("click", async (e) => {
+  const act = e.target.dataset.act; if (!act) return;
+  const row = e.target.closest("tr"), id = row.dataset.id;
+  const val = (f) => row.querySelector(`[data-f="${f}"]`).value;
+  try {
+    if (act === "default") await patch(`/api/resumes/${id}`, {make_default: true});
+    if (act === "save") await patch(`/api/resumes/${id}`, {label: val("label"), use_for: val("use_for")});
+    if (act === "delete") await api(`/api/resumes/${id}`, {method: "DELETE"});
+    say("Resumes updated.");
+  } catch (err) { say(err.message, true); }
+  refresh();
+});
+
+$("btnResume").onclick = (e) => run(e.target, "Uploading...", async () => {
+  const f = $("rFile").files[0]; if (!f) throw new Error("choose a PDF first");
+  const form = new FormData(); form.append("label", $("rLabel").value); form.append("use_for", $("rUse").value); form.append("file", f);
+  await api("/api/resumes", {method: "POST", body: form});
+  $("rLabel").value = $("rUse").value = ""; $("rFile").value = ""; say("Resume added.");
+});
+
+$("btnPaste").onclick = (e) => run(e.target, "Claude is reading it...", async () => {
+  const r = await post("/api/leads/paste", {text: $("pasteText").value, post_url: $("pasteUrl").value || null});
+  if (r.added.length) { $("pasteText").value = $("pasteUrl").value = ""; const a = r.added[0];
+    say(a.status === "skipped" ? `Added but skipped: it looks like a scam (see Skipped).` : `Added ${a.company} · ${a.role} (fit ${a.fit_score}/10). Click "Write email" on it below.`); }
+  else if (r.duplicates.length) say(`Already have it: ${r.duplicates[0].same_as}`, true);
+  else say(`Not added: ${r.rejected[0]?.reason}`, true);
+});
+
+$("btnCollect").onclick = (e) => run(e.target, "Starting...", async () => {
+  await post(`/api/collect?range=${$("range").value}`);
+  say("Claude is reading LinkedIn in its own Brave tab...");
+});
+
+$("btnDraft").onclick = (e) => run(e.target, "Claude is writing...", async () => {
+  const r = await post("/api/drafts/all");
+  say(`Wrote ${r.drafted} email(s)` + (r.auto_approved ? `, ${r.auto_approved} auto-approved` : "") +
+      (r.below_min_fit ? `. ${r.below_min_fit} lead(s) under fit ${state.min_fit_score} left for you to decide` : "") +
+      (r.failed.length ? `. ${r.failed.length} failed: ${r.failed[0].error}` : "") + ".");
+});
+
+$("btnSend").onclick = (e) => run(e.target, "Starting...", async () => {
+  const r = await post("/api/send");
+  if (r.started) say(`Sending ${r.started} email(s), with a pause between each...`);
+  else if (r.dry_run) say(`Dry run: wrote ${r.files.length} .eml file(s) to data/outbox (double-click to open in Mail). Nothing was sent.` + (r.failed.length ? ` ${r.failed.length} failed: ${r.failed[0].error}` : ""));
+  else say(r.message || "Done.");
+});
+
+$("btnReplies").onclick = (e) => run(e.target, "Checking Gmail...", async () => {
+  const r = await post("/api/replies/check");
+  say(r.message || `Replies: ${r.replied.length ? r.replied.join(", ") : "none"}. Bounced: ${r.bounced.length ? r.bounced.join(", ") : "none"}.`);
+});
+
+$("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {
+  const r = await post("/api/followups/draft");
+  say(`Drafted ${r.drafted} follow-up(s) (for emails sent ${state.followup_days}+ days ago with no reply). ${r.replies.message || ""}`);
+});
+
+$("btnRefresh").onclick = () => refresh();
+refresh().catch((e) => say(e.message, true));
+</script>
+</body>
+</html>

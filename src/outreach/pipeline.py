@@ -1,0 +1,359 @@
+"""The flows behind the UI buttons and the night job.
+
+Plain functions, so the web API (app.py), the command line (cli.py) and the tests all run the same code:
+  1. add_leads        posts in -> LLM reads them -> duplicates / no-email / scams dropped -> stored
+  2. draft_all_new    LLM writes the first email for each good lead (auto-approved only if you turned that on)
+  3. you review       edit, approve, skip, switch resume (UI)
+  4. send_approved    Gmail SMTP, daily limit, a pause between emails, never the same HR twice
+  5. draft_followups  after N days without a reply: a short follow-up in the same thread
+"""
+
+import contextlib
+import random
+import re
+import threading
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import db, llm, mailer
+from .config import settings
+
+WORKERS = 4  # LLM calls in parallel (like Promise.all with a concurrency limit)
+TEXT_FIELDS = ("company", "role", "hr_name", "hr_email", "location", "experience", "post_url", "post_text", "posted")
+
+
+def _clean(value):
+    return (value.strip() or None) if isinstance(value, str) else value
+
+
+def clean_url(url: str | None) -> str | None:
+    """Same post = same URL: drop ?tracking=... and the trailing slash."""
+    if not url:
+        return None
+    return url.strip().split("?")[0].split("#")[0].rstrip("/") or None
+
+
+def _brief(lead) -> dict:
+    return {"company": lead["company"], "role": lead["role"], "hr_email": lead["hr_email"]}
+
+
+# ---------- 1. leads in ----------
+
+def add_leads(items: list[dict], source: str = "manual") -> dict:
+    report = {"added": [], "duplicates": [], "rejected": []}
+    with db.connect() as con:
+        resumes = db.list_resumes(con)
+    resume_ids = {r["label"]: r["id"] for r in resumes}
+
+    todo = []
+    for raw in items:
+        item = {f: _clean(raw.get(f)) for f in TEXT_FIELDS}
+        item["post_url"] = clean_url(item["post_url"])
+        with db.connect() as con:  # cheap check first, so known duplicates cost no LLM call
+            dup = db.find_duplicate(con, item["post_url"], item["hr_email"])
+        if dup:
+            report["duplicates"].append({**_brief(item), "same_as": f"#{dup['id']} {dup['company']} - {dup['role']}"})
+        else:
+            todo.append(item)
+
+    def analyze(item):
+        if not item["post_text"]:
+            return item, None, None
+        try:
+            return item, llm.analyze_post(item["post_text"], resumes, item["posted"]), None
+        except Exception as e:  # noqa: BLE001  one bad post must not stop the batch
+            return item, None, str(e)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        results = list(pool.map(analyze, todo))
+
+    for item, analysis, error in results:
+        lead = dict(item, source=source)
+        if error:
+            report["rejected"].append({**_brief(lead), "reason": f"LLM error: {error[:200]}"})
+            continue
+        if analysis:
+            for f in ("company", "role", "hr_name", "location", "experience"):
+                lead[f] = lead[f] or getattr(analysis, f)  # what the collector wrote wins, the LLM fills gaps
+            lead["hr_email"] = llm.pick_email(lead["hr_email"] or analysis.hr_email, lead["post_text"])
+            lead["fit_score"], lead["fit_reason"] = analysis.fit_score, analysis.fit_reason
+            lead["red_flags"] = "; ".join(analysis.red_flags)
+            lead["resume_id"] = resume_ids.get(analysis.resume)
+            if analysis.looks_like_scam:
+                lead["status"], lead["note"] = "skipped", "looks like a scam: " + (lead["red_flags"] or analysis.fit_reason)
+        elif lead["hr_email"] and not llm.EMAIL_RE.fullmatch(lead["hr_email"]):
+            lead["hr_email"] = None
+        if lead["hr_name"] and not llm.name_fits_email(lead["hr_name"], lead["hr_email"]):
+            lead["hr_name"] = None  # the email goes to someone else: greet with "Hi,"
+        if not lead["hr_email"]:
+            report["rejected"].append({**_brief(lead), "reason": "no HR email in the post text"})
+            continue
+        with db.connect() as con:  # check again: the LLM may have found the email, or the batch repeats a post
+            dup = db.find_duplicate(con, lead["post_url"], lead["hr_email"])
+            if dup:
+                report["duplicates"].append({**_brief(lead), "same_as": f"#{dup['id']} {dup['company']} - {dup['role']}"})
+                continue
+            lead_id = db.insert_lead(con, lead)
+        report["added"].append({**_brief(lead), "id": lead_id, "fit_score": lead.get("fit_score"),
+                                "status": lead.get("status", "active")})
+    return report
+
+
+# ---------- 2. drafts ----------
+
+def _auto_ok(lead) -> bool:
+    n = settings.auto_approve_min_fit
+    return bool(n) and (lead["fit_score"] or 0) >= n and not lead["red_flags"]
+
+
+def draft_for_lead(lead_id: int) -> dict:
+    """Write (or rewrite) a lead's first email. Not allowed once anything was sent to them."""
+    with db.connect() as con:
+        lead = db.get_lead(con, lead_id)
+        if not lead:
+            raise LookupError(f"no lead #{lead_id}")
+        if any(e["status"] == "sent" for e in db.emails_for(con, lead_id)):
+            raise ValueError("this HR was already emailed: nothing to redraft")
+        resume = db.resume_for(con, lead["resume_id"])
+    draft = llm.draft_first_email(dict(lead), resume)  # the slow LLM call happens with no DB connection open
+    status = "approved" if _auto_ok(lead) else "draft"
+    with db.connect() as con:
+        con.execute("DELETE FROM emails WHERE lead_id = ? AND status != 'sent'", (lead_id,))
+        email_id = db.add_email(con, lead_id, "first", draft.subject, draft.body, status)
+    return {"lead_id": lead_id, "email_id": email_id, "status": status}
+
+
+def draft_all_new() -> dict:
+    with db.connect() as con:
+        rows = con.execute("""SELECT id, fit_score FROM leads WHERE status = 'active'
+                              AND NOT EXISTS (SELECT 1 FROM emails WHERE lead_id = leads.id)""").fetchall()
+    todo = [r["id"] for r in rows if r["fit_score"] is None or r["fit_score"] >= settings.min_fit_score]
+
+    def one(lead_id):
+        try:
+            return draft_for_lead(lead_id)
+        except Exception as e:  # noqa: BLE001
+            return {"lead_id": lead_id, "error": str(e)[:200]}
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        results = list(pool.map(one, todo))
+    return {"drafted": sum("error" not in r for r in results),
+            "auto_approved": sum(r.get("status") == "approved" for r in results),
+            "below_min_fit": len(rows) - len(todo),
+            "failed": [r for r in results if "error" in r]}
+
+
+# ---------- 3. review actions ----------
+
+def edit_email(email_id: int, subject: str, body: str) -> None:
+    with db.connect() as con:
+        e = db.get_email(con, email_id)
+        if not e:
+            raise LookupError(f"no email #{email_id}")
+        if e["status"] == "sent":
+            raise ValueError("already sent")
+        status = "draft" if e["status"] == "failed" else e["status"]
+        con.execute("UPDATE emails SET subject = ?, body = ?, status = ?, error = NULL WHERE id = ?",
+                    (subject.strip(), body.strip(), status, email_id))
+
+
+def set_email_status(email_id: int, approve: bool) -> None:
+    with db.connect() as con:
+        e = db.get_email(con, email_id)
+        if not e:
+            raise LookupError(f"no email #{email_id}")
+        if e["status"] == "sent":
+            raise ValueError("already sent")
+        con.execute("UPDATE emails SET status = ?, error = NULL WHERE id = ?",
+                    ("approved" if approve else "draft", email_id))
+
+
+def approve_all_drafts() -> int:
+    with db.connect() as con:
+        return con.execute("""UPDATE emails SET status = 'approved', error = NULL WHERE status IN ('draft', 'failed')
+                              AND lead_id IN (SELECT id FROM leads WHERE status = 'active')""").rowcount
+
+
+def skip_lead(lead_id: int, note: str | None) -> None:
+    with db.connect() as con:
+        db.set_lead_status(con, lead_id, "skipped", note or "skipped by you")
+        con.execute("UPDATE emails SET status = 'draft' WHERE lead_id = ? AND status = 'approved'", (lead_id,))
+
+
+def restore_lead(lead_id: int) -> None:
+    with db.connect() as con:
+        con.execute("UPDATE leads SET status = 'active', note = NULL WHERE id = ?", (lead_id,))
+
+
+def set_lead_resume(lead_id: int, resume_id: int | None) -> None:
+    with db.connect() as con:
+        con.execute("UPDATE leads SET resume_id = ? WHERE id = ?", (resume_id, lead_id))
+
+
+# ---------- 4. send ----------
+
+SEND_STATE = {"running": False, "done": 0, "total": 0, "last": ""}
+_send_lock = threading.Lock()
+
+APPROVED_SQL = """
+    SELECT e.*, l.hr_email, l.resume_id, l.company, l.role FROM emails e JOIN leads l ON l.id = e.lead_id
+    WHERE e.status = 'approved' AND l.status = 'active'
+    ORDER BY e.kind DESC, l.fit_score DESC, e.id"""  # follow-ups first, then the best matches
+
+
+def send_plan() -> dict:
+    """How many would go out right now, and if none, why."""
+    with db.connect() as con:
+        approved = len(con.execute(APPROVED_SQL).fetchall())
+        room = max(0, settings.daily_limit - db.sent_today(con))
+        has_resume = bool(db.resume_for(con, None))
+    count = approved if settings.dry_run else min(approved, room)
+    why = ("a send is already running" if SEND_STATE["running"] else
+           "add a resume first" if not has_resume else
+           "nothing is approved" if not approved else
+           f"daily limit of {settings.daily_limit} reached" if not count else
+           "set GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env" if not settings.dry_run and not settings.gmail_ready
+           else "")
+    return {"count": 0 if why else count, "approved": approved, "room_today": room, "message": why}
+
+
+def send_approved() -> dict:
+    if not _send_lock.acquire(blocking=False):
+        return {"message": "a send is already running"}
+    try:
+        return _send_approved()
+    finally:
+        SEND_STATE["running"] = False
+        _send_lock.release()
+
+
+def _send_approved() -> dict:
+    plan = send_plan()
+    if plan["message"]:
+        return {"message": plan["message"], "sent": [], "failed": [], "files": []}
+    with db.connect() as con:
+        batch = [dict(r) for r in con.execute(APPROVED_SQL).fetchall()][: plan["count"]]
+    SEND_STATE.update(running=True, done=0, total=len(batch), last="")
+    out = {"sent": [], "failed": [], "files": [], "dry_run": settings.dry_run}
+    try:
+        smtp_ctx = contextlib.nullcontext() if settings.dry_run else mailer.Smtp()
+        with smtp_ctx as smtp:
+            for i, e in enumerate(batch):
+                who = f"{e['company']} <{e['hr_email']}>"
+                try:
+                    with db.connect() as con:
+                        in_reply_to = None
+                        if e["kind"] == "first":
+                            prev = db.last_sent_to(con, e["hr_email"], e["lead_id"])
+                            if prev:
+                                raise ValueError(f"already emailed this address on {prev['sent_at'][:10]} ({prev['company']})")
+                        else:
+                            first = con.execute("""SELECT message_id FROM emails WHERE lead_id = ? AND kind = 'first'
+                                                   AND status = 'sent' ORDER BY id LIMIT 1""", (e["lead_id"],)).fetchone()
+                            in_reply_to = first["message_id"] if first else None
+                        resume = db.resume_for(con, e["resume_id"])
+                    msg = mailer.build_message(e["hr_email"], e["subject"], e["body"], resume["path"], in_reply_to)
+                    if settings.dry_run:  # write the exact email to a file; status stays "approved"
+                        slug = re.sub(r"[^a-z0-9]+", "-", (e["company"] or "lead").lower()).strip("-")[:30]
+                        out["files"].append(str(mailer.write_eml(msg, f"{e['id']}-{slug}")))
+                    else:
+                        # Claim it first: if another process (the 10:30 job, or the page) took it, skip it.
+                        with db.connect() as con:
+                            claimed = con.execute("""UPDATE emails SET status = 'sending', sent_at = ?
+                                                     WHERE id = ? AND status = 'approved'""", (db.now(), e["id"])).rowcount
+                        if not claimed:
+                            continue
+                        smtp.send(msg)
+                        with db.connect() as con:
+                            con.execute("""UPDATE emails SET status = 'sent', sent_at = ?, message_id = ?, attached = ?,
+                                           error = NULL WHERE id = ?""", (db.now(), msg["Message-ID"], resume["label"], e["id"]))
+                        out["sent"].append(who)
+                    SEND_STATE["last"] = f"{'wrote' if settings.dry_run else 'sent'}: {who}"
+                except Exception as ex:  # noqa: BLE001  mark it failed, keep going with the rest
+                    with db.connect() as con:
+                        con.execute("UPDATE emails SET status = 'failed', error = ? WHERE id = ?", (str(ex)[:300], e["id"]))
+                    out["failed"].append({"to": who, "error": str(ex)[:300]})
+                SEND_STATE["done"] = i + 1
+                if not settings.dry_run and i < len(batch) - 1:  # a human-ish pause between emails
+                    time.sleep(settings.send_gap_seconds * random.uniform(1, 1.5))
+    except Exception as ex:  # noqa: BLE001  e.g. the Gmail login failed: nothing was sent
+        out["message"] = f"could not send: {ex}"
+    return out
+
+
+# ---------- 5. replies and follow-ups ----------
+
+def check_replies() -> dict:
+    if not settings.gmail_ready:
+        return {"message": "Gmail is not set up: reply check skipped", "replied": [], "bounced": []}
+    with db.connect() as con:
+        rows = con.execute("""
+            SELECT l.id, l.company, l.hr_email, MIN(e.sent_at) AS first_sent,
+                   (SELECT message_id FROM emails WHERE lead_id = l.id AND kind = 'first' AND status = 'sent') AS mid
+            FROM leads l JOIN emails e ON e.lead_id = l.id AND e.status = 'sent'
+            WHERE l.status = 'active' GROUP BY l.id""").fetchall()
+    if not rows:
+        return {"replied": [], "bounced": []}
+    news = mailer.find_replies([(r["hr_email"], r["first_sent"], r["mid"]) for r in rows])
+    out = {"replied": [], "bounced": []}
+    with db.connect() as con:
+        for r in rows:
+            kind = news.get(r["hr_email"].lower())
+            if kind:
+                db.set_lead_status(con, r["id"], kind, f"{kind}: seen {db.now()[:10]}")
+                out[kind].append(f"{r['company']} <{r['hr_email']}>")
+    return out
+
+
+def draft_followups() -> dict:
+    replies = check_replies()  # never follow up with someone who already answered
+    with db.connect() as con:
+        rows = con.execute("""
+            SELECT l.*, e.sent_at AS first_sent, e.subject AS first_subject
+            FROM leads l JOIN emails e ON e.lead_id = l.id AND e.kind = 'first' AND e.status = 'sent'
+            WHERE l.status = 'active' AND e.sent_at <= ?
+              AND NOT EXISTS (SELECT 1 FROM emails f WHERE f.lead_id = l.id AND f.kind = 'followup')""",
+                           (db.days_ago(settings.followup_days),)).fetchall()
+        for r in rows:
+            subject = r["first_subject"] if r["first_subject"].lower().startswith("re:") else f"Re: {r['first_subject']}"
+            db.add_email(con, r["id"], "followup", subject, llm.followup_body(dict(r), r["first_sent"]),
+                         "approved" if _auto_ok(r) else "draft")
+    return {"drafted": len(rows), "replies": replies}
+
+
+# ---------- what the page shows ----------
+
+def view_of(lead: dict) -> str:
+    if lead["status"] == "replied":
+        return "replied"
+    if lead["status"] in ("skipped", "bounced"):
+        return "skipped"
+    return {"approved": "approved", "sending": "approved", "sent": "sent"}.get(lead["email_status"], "review")
+
+
+def list_leads(view: str = "review") -> list[dict]:
+    with db.connect() as con:
+        leads = db.leads_with_latest_email(con)
+    leads = [dict(l, view=view_of(l), red_flags=[f for f in (l["red_flags"] or "").split("; ") if f])
+             for l in leads if view == "all" or view_of(l) == view]
+    if view == "review":
+        leads.sort(key=lambda l: (-(l["fit_score"] or 0), -l["id"]))
+    elif view == "sent":
+        leads.sort(key=lambda l: l["email_sent_at"] or "", reverse=True)
+    return leads
+
+
+def state() -> dict:
+    with db.connect() as con:
+        leads = db.leads_with_latest_email(con)
+        sent_today = db.sent_today(con)
+        resumes = db.list_resumes(con)
+    model = f"claude {settings.claude_model}" if settings.llm_backend == "claude" else f"inception {settings.model}"
+    from .collector import COLLECT_STATE
+    return {"dry_run": settings.dry_run, "gmail_ready": settings.gmail_ready, "model": model, "collect": COLLECT_STATE,
+            "daily_limit": settings.daily_limit, "sent_today": sent_today, "min_fit_score": settings.min_fit_score,
+            "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
+            "counts": Counter(view_of(l) for l in leads), "send": SEND_STATE, "plan": send_plan(),
+            "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}

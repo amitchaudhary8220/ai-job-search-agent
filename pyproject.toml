@@ -1,0 +1,35 @@
+[project]
+name = "job-outreach"
+version = "0.1.0"
+description = "Learning project 5: LinkedIn hiring posts -> personalized HR emails that I approve, sent from Gmail"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.4",
+    "openai>=3.74.1",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+outreach = "outreach.app:main"
+outreach-cli = "outreach.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "outreach"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "aiosmtpd>=1.4.6",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

@@ -1,0 +1,54 @@
+# 05 · Job Outreach
+
+LinkedIn hiring posts → a personalized email to the HR who posted it → sent from your Gmail with the right resume.
+Claude does the reading and writing on your Claude subscription; you approve before anything is sent.
+
+```
+01:00  night job     Claude (claude CLI + your Brave extension) searches LinkedIn posts, read-only
+                     -> keeps posts with an HR email -> the app scores each one against profile.md,
+                        drops duplicates and scams, picks a resume, and writes the email
+morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minutes)
+10:30  send job      sends what you approved: Gmail, resume attached, 15 a day max
++5 days              no reply? a short follow-up in the same thread (also approved by you)
+```
+
+## One-time setup
+
+1. `make setup`, then fill in `.env` (`.env.example` explains every line).
+2. **Gmail App Password**: Google Account → Security → 2-Step Verification → App passwords → create one,
+   paste it as `GMAIL_APP_PASSWORD` in `.env`. Never your real Google password.
+3. Check `profile.md`: it is the **only** source of facts for your emails. Add your notice period.
+4. `make run`, open http://127.0.0.1:8765, and under **Resumes** add your other versions (GenAI, Backend,
+   Full-stack...) with a "use for" line each.
+5. Try it in dry run (`DRY_RUN=true`, the default): emails are written to `data/outbox/*.eml` (double-click to
+   open in Mail) and nothing is sent. When the drafts look right, set `DRY_RUN=false` and restart.
+6. Daily schedule: `make schedule`. For the night run Brave must be open and signed in to LinkedIn, and the
+   Mac plugged in with the lid open. To wake it on time, run the `sudo pmset ...` line that `make schedule` prints.
+
+## Safety rails
+
+- The collecting Claude may only use the browser tools: it cannot run commands, write files or send anything.
+  It only reads: no likes, comments, connects, messages or Easy Apply. It stops at a captcha or security check.
+- The HR email must appear in the post text: the app checks this in code, it never trusts a guessed address.
+- One email per HR address per 30 days, one follow-up per lead, 15 emails a day, 20-30 s between sends.
+- Each email is claimed in the database before it is sent, so the 10:30 job and the Send button can't
+  both send it.
+- `AUTO_APPROVE_MIN_FIT=0` (default): you approve every email. Set it to 9 to let strong, clean matches go
+  out without you, once you trust the drafts.
+
+## Commands
+
+`make help` lists them all: `run`, `collect`, `night`, `send`, `status`, `schedule`, `unschedule`, `test`.
+
+## How it is built
+
+| File | What it does |
+| --- | --- |
+| `src/outreach/collector.py` | runs `claude -p --chrome` with only the browser tools, imports the JSON it returns |
+| `src/outreach/llm.py` | the two LLM jobs (read a post, write an email); Claude CLI or Inception |
+| `src/outreach/pipeline.py` | every flow: add leads, draft, approve, send, replies, follow-ups |
+| `src/outreach/mailer.py` | Gmail SMTP (send) and IMAP (replies, bounces) |
+| `src/outreach/db.py` | SQLite: `resumes`, `leads`, `emails` |
+| `src/outreach/app.py` + `static/index.html` | FastAPI + the review page |
+| `prompts/linkedin_collect.md`, `searches.txt` | what the collector is told and what it searches |
+| `scripts/schedule.sh` | the launchd jobs |
