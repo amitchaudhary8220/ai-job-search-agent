@@ -3,133 +3,219 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Job Outreach</title>
+<title>Job outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e3e6eb;
-    --brand: #2f5bea; --ok: #12805c; --warn: #b54708; --bad: #c4321c; --soft: #eef2ff;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
-  main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
-  h1 { font-size: 20px; margin: 0; }
-  a { color: var(--brand); }
-  button, select, input, textarea { font: inherit; }
-  button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-  button:hover { border-color: #c5cbd5; }
-  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-  button.good { background: var(--ok); border-color: var(--ok); color: #fff; }
-  button.quiet { border-color: transparent; color: var(--muted); }
-  a.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; text-decoration: none; color: var(--ink); }
-  button:disabled { opacity: .5; cursor: default; }
-  input, textarea, select { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fff; width: 100%; }
-  textarea { resize: vertical; }
-  .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eceff3; color: var(--muted); white-space: nowrap; }
-  .badge.dry { background: #fff4e5; color: var(--warn); font-weight: 600; }
-  .badge.live { background: #e7f6ee; color: var(--ok); font-weight: 600; }
-  .badge.bad { background: #fdecea; color: var(--bad); }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
-  .panel > summary { cursor: pointer; font-weight: 600; }
-  .msg { min-height: 20px; color: var(--muted); white-space: pre-wrap; }
-  .msg.error { color: var(--bad); }
-  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 16px 0 12px; flex-wrap: wrap; }
-  .tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
-  .tab.on { color: var(--ink); border-bottom-color: var(--brand); font-weight: 600; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
-  .card header { display: flex; gap: 10px; align-items: center; }
-  .card .title { flex: 1; font-size: 15px; }
-  .fit { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: #eceff3; flex: none; }
-  .fit.hi { background: #e7f6ee; color: var(--ok); } .fit.mid { background: #fff4e5; color: var(--warn); } .fit.lo { background: #fdecea; color: var(--bad); }
-  .meta { color: var(--muted); font-size: 13px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-  .meta select { width: auto; padding: 2px 6px; font-size: 13px; }
-  .reason { margin: 4px 0; }
-  .flags { color: var(--warn); margin: 4px 0; font-size: 13px; }
-  .error { color: var(--bad); font-size: 13px; }
-  details.post summary { color: var(--muted); cursor: pointer; font-size: 13px; }
-  details.post pre { white-space: pre-wrap; font: 13px/1.5 inherit; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
-  .email { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; display: grid; gap: 8px; }
-  .email .kind { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .grow { flex: 1; }
-  .resumes td { padding: 4px 6px 4px 0; vertical-align: middle; }
-  .resumes input[type=radio] { width: auto; }
-  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
-  .hint { font-size: 12px; color: var(--muted); }
-  .bulk { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
-  .bulk .ask { display: none; } .bulk.asking .ask { display: flex; } .bulk.asking .first { display: none; }
-  .last { font-size: 13px; color: var(--muted); margin: -4px 0 6px; }
-  .hist { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .hist th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; }
-  .hist td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .hist tr.h { cursor: pointer; } .hist tr.h:hover td { background: #fafbfc; }
-  .hist tr.b td { background: #fafbfc; }
-  .hist tr.b pre { white-space: pre-wrap; font: 13px/1.5 inherit; margin: 0; }
-  .hist .sub { font-size: 12px; color: var(--muted); }
-  .hist td { overflow-wrap: anywhere; }
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e4ebeb);--muted:light-dark(#5b6470,#93a3a5);
+  --rule:light-dark(#e2e6ea,#22302f);--panel:light-dark(#f5f8f8,#111c1d);--field:light-dark(#ffffff,#0f191a);
+  --teal:light-dark(#0b5d63,#4fc3ca);--band:light-dark(#0b5d63,#0a3a3e);--band-ink:#f2fbfb;--band-dim:light-dark(#b9dcde,#9cc9cc);
+  --good:light-dark(#0f7b55,#3ccf91);--good-bg:light-dark(#e5f5ee,#10291f);
+  --warn:light-dark(#9a5605,#f2b65c);--warn-bg:light-dark(#fdf3e2,#2a2112);
+  --bad:light-dark(#b4231a,#ff8578);--bad-bg:light-dark(#fdecea,#2d1614);
+  --serif:"Libre Caslon Text",Georgia,serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);overflow-x:clip}
+a{color:var(--teal)}
+button,select,input,textarea{font:inherit;color:inherit}
+input,textarea,select{width:100%;border:1px solid var(--rule);border-radius:8px;padding:9px 11px;background:var(--field);font-size:16px}
+textarea{resize:vertical;line-height:1.55}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:8px;
+  border:1px solid var(--rule);background:var(--field);color:var(--ink);font-weight:500;cursor:pointer;text-decoration:none;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--muted)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--teal);border-color:var(--teal);color:var(--bg)}
+button.good{background:var(--good);border-color:var(--good);color:var(--bg)}
+button.ghost,.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+button.ghost:hover,.btn.ghost:hover{color:var(--ink);background:var(--panel)}
+.spin::before{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.grow{flex:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+/* header band */
+.band{background:var(--band);color:var(--band-ink);padding-block:26px 30px}
+.band .top{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:baseline}
+.band h1{font:700 clamp(30px,4vw,44px)/1.05 var(--serif);margin:0}
+.band .sub{color:var(--band-dim);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;background:rgb(255 255 255 / .12);color:var(--band-ink);white-space:nowrap}
+.chip.on{background:#d9f7e8;color:#0b5132}.chip.off{background:#ffe1dc;color:#8a1c12}.chip.dry{background:#fff0d4;color:#7a4504}
+.figs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin-top:22px;border-radius:12px;overflow:hidden}
+.fig{background:rgb(255 255 255 / .08);border:0;border-radius:0;color:var(--band-ink);padding:14px 16px;display:block;text-align:left;min-height:0;font-weight:400}
+.fig:hover{background:rgb(255 255 255 / .14);border:0}
+.fig b{display:block;font:700 clamp(26px,3.2vw,38px)/1.1 var(--serif)}
+.fig span{font-size:13px;color:var(--band-dim)}
+.fig.on{background:rgb(255 255 255 / .2)}
+
+/* toolbar + progress */
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-block:16px;border-bottom:1px solid var(--rule)}
+.tools .ghost{padding:0 10px}
+.tools select{width:auto;font-size:15px;padding:0 10px;min-height:40px}
+.progress{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--panel);display:grid;gap:8px}
+.progress[hidden]{display:none}
+.track{height:6px;border-radius:99px;background:var(--rule);overflow:hidden;position:relative}
+.track i{position:absolute;inset:0 auto 0 0;background:var(--teal);border-radius:99px;transition:width .4s}
+.track.busy i{width:35%;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{from{left:-35%}to{left:100%}}
+
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;padding-block:18px 60px;align-items:start}
+@media(max-width:920px){.grid{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--rule);margin-bottom:14px;overflow-x:auto}
+.tab{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);padding:0 12px;min-height:44px}
+.tab:hover{border-color:transparent;color:var(--ink)}
+.tab.on{color:var(--ink);border-bottom-color:var(--teal);font-weight:600}
+.tab small{margin-left:4px;color:var(--muted);font-weight:500}
+
+/* job cards */
+.card{border:1px solid var(--rule);border-radius:14px;padding:16px 18px;margin-bottom:12px;background:var(--bg);animation:rise .25s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+.card .head{display:flex;gap:12px;align-items:flex-start}
+.score{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;
+  border:3px solid var(--rule)}
+.score.hi{border-color:var(--good);color:var(--good)}.score.mid{border-color:var(--warn);color:var(--warn)}.score.lo{border-color:var(--bad);color:var(--bad)}
+.card h3{margin:0;font-size:17px;line-height:1.3}
+.card h3 span{font-weight:400;color:var(--muted)}
+.pill{flex:none;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel);color:var(--muted);white-space:nowrap}
+.pill.approved{background:var(--good-bg);color:var(--good)}.pill.failed{background:var(--bad-bg);color:var(--bad)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:13px;margin:8px 0 0}
+.meta select{width:auto;padding:2px 6px;font-size:13px;min-height:0}
+.reason{margin:10px 0 0}
+.warns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.warn{font-size:13px;padding:3px 9px;border-radius:8px;background:var(--warn-bg);color:var(--warn)}
+details.post{margin-top:10px}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;list-style-position:inside}
+details.post pre{white-space:pre-wrap;font:13px/1.55 var(--sans);background:var(--panel);border-radius:10px;padding:12px;max-height:340px;overflow:auto;margin:8px 0 0}
+.email{margin-top:14px;padding-top:14px;border-top:1px dashed var(--rule);display:grid;gap:8px}
+.email .label{font-size:13px;color:var(--muted)}
+.email .dirty{color:var(--warn)}
+.err{color:var(--bad);font-size:13px}
+.bulk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 14px;border-radius:12px;background:var(--good-bg);margin-bottom:12px}
+.bulk .ask{display:none}.bulk.asking .ask{display:flex}.bulk.asking .first{display:none}
+.bulk > div{display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%}
+.empty{text-align:center;padding:48px 16px;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font:700 22px/1.2 var(--serif);margin-bottom:6px}
+
+/* history */
+.hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px}
+.hist{width:100%;border-collapse:collapse;table-layout:fixed;min-width:640px}
+.hist th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--rule);background:var(--panel)}
+.hist td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
+.hist tr.h{cursor:pointer}.hist tr.h:hover td{background:var(--panel)}
+.hist tr.b td{background:var(--panel)}
+.hist tr.b pre{white-space:pre-wrap;font:14px/1.55 var(--sans);margin:0}
+.hist .sub{font-size:13px;color:var(--muted)}
+
+/* side column */
+.side{display:grid;gap:14px}
+.box{border:1px solid var(--rule);border-radius:14px;padding:16px;background:var(--panel)}
+.box h2{font:700 18px/1.2 var(--serif);margin:0 0 10px}
+.box > summary{font:700 18px/1.2 var(--serif);color:var(--ink);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.box > summary::after{content:"+";font:400 22px var(--sans);color:var(--muted)}
+.box[open] > summary::after{content:"−"}
+.box[open] > summary{margin-bottom:10px}
+.steps{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px}
+.steps b{font-variant-numeric:tabular-nums;color:var(--teal)}
+.resumes{display:grid;gap:10px}
+.resume{display:grid;gap:6px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--rule)}
+.resume input{padding:6px 9px;font-size:15px}
+
+/* toasts */
+#toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9;max-width:min(420px,calc(100vw - 32px))}
+.toast{background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0 / .18);font-size:14px;animation:rise .2s ease-out}
+.toast.error{background:var(--bad);color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<main>
-  <div class="top">
-    <h1>Job Outreach</h1>
-    <span id="mode" class="badge"></span>
-    <span id="today" class="badge"></span>
-    <span id="gmail" class="badge"></span>
-    <span id="model" class="badge"></span>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <h1>Job outreach</h1>
+      <span class="sub">LinkedIn hiring posts, turned into emails written for each job, sent from your Gmail.</span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <nav class="figs" id="figs" aria-label="Summary"></nav>
   </div>
+</header>
 
-  <div class="bar">
-    <select id="range" style="width:auto"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
+<main class="wrap">
+  <div class="tools">
+    <select id="range" aria-label="Collect range"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
     <button id="btnCollect" class="primary">Collect from LinkedIn</button>
-    <button id="btnDraft">Write emails for new leads</button>
+    <button id="btnDraft">Write emails</button>
     <button id="btnSend" class="good">Send approved</button>
-    <button id="btnReplies">Check replies</button>
-    <button id="btnFollow">Draft follow-ups</button>
     <span class="grow"></span>
-    <a class="btn" href="/api/leads.csv" download>Download CSV</a>
-    <button id="btnRefresh" class="quiet">Refresh</button>
+    <button id="btnReplies" class="ghost">Check replies</button>
+    <button id="btnFollow" class="ghost">Draft follow-ups</button>
+    <a class="btn ghost" href="/api/leads.csv" download title="Download all jobs as CSV">CSV</a>
+    <button id="btnRefresh" class="ghost" title="Refresh" aria-label="Refresh">↻</button>
   </div>
-  <div id="lastCollect" class="last"></div>
-  <div id="msg" class="msg"></div>
+  <div class="progress" id="progress" hidden><span id="progressText"></span><div class="track" id="track"><i></i></div></div>
 
-  <details class="panel" id="pastePanel">
-    <summary>Add a post by hand</summary>
-    <p class="hint">Copy a LinkedIn (or any) hiring post and paste it here. Claude reads it, finds the HR email in the text, scores the fit and picks a resume.</p>
-    <textarea id="pasteText" rows="6" placeholder="Paste the whole post, including the author's name"></textarea>
-    <div class="row" style="margin-top:8px">
-      <input id="pasteUrl" class="grow" placeholder="Post link (optional, stops it being added twice)">
-      <button id="btnPaste" class="primary">Add</button>
-    </div>
-  </details>
+  <div class="grid">
+    <section>
+      <nav class="tabs" id="tabs" aria-label="Views"></nav>
+      <div id="list"></div>
+    </section>
 
-  <details class="panel" id="resumePanel">
-    <summary>Resumes <span id="resumeCount" class="badge"></span></summary>
-    <p class="hint">Add one PDF per flavour (GenAI, Backend, Full-stack...). "Use for" tells Claude which jobs each one suits; it picks one per post and the email leads with that side of your experience. HR always sees the file as <i>Your_Name_Resume.pdf</i>.</p>
-    <table class="resumes" id="resumeTable"></table>
-    <div class="row" style="margin-top:10px">
-      <input id="rLabel" placeholder="Label, e.g. GenAI" style="max-width:160px">
-      <input id="rUse" class="grow" placeholder="Use for, e.g. AI / LLM / GenAI / ML engineer roles">
-      <input id="rFile" type="file" accept="application/pdf" style="max-width:230px">
-      <button id="btnResume" class="primary">Add resume</button>
-    </div>
-  </details>
+    <aside class="side">
+      <div class="box">
+        <h2>Autopilot</h2>
+        <ul class="steps" id="autopilot"></ul>
+        <p class="small muted" id="lastCollect" style="margin:12px 0 0"></p>
+        <p class="small muted" id="limits" style="margin:6px 0 0"></p>
+      </div>
 
-  <nav class="tabs" id="tabs"></nav>
-  <div id="list"></div>
+      <details class="box" id="pastePanel">
+        <summary>Add a post by hand</summary>
+        <p class="small muted" style="margin-top:0">Paste a hiring post. Claude finds the HR email in it, scores the fit and picks a resume.</p>
+        <textarea id="pasteText" rows="6" placeholder="The whole post, including the author's name"></textarea>
+        <input id="pasteUrl" placeholder="Post link (optional, stops it being added twice)" style="margin-top:8px">
+        <button id="btnPaste" class="primary" style="margin-top:8px;width:100%">Add post</button>
+      </details>
+
+      <details class="box" id="resumePanel">
+        <summary>Resumes <span class="pill" id="resumeCount"></span></summary>
+        <p class="small muted" style="margin-top:0">One PDF per flavour. "Use for" tells Claude which jobs each suits. HR sees the file as Your_Name_Resume.pdf.</p>
+        <div class="resumes" id="resumeTable"></div>
+        <div style="display:grid;gap:8px;margin-top:12px">
+          <input id="rLabel" placeholder="Label, e.g. GenAI">
+          <input id="rUse" placeholder="Use for, e.g. AI / LLM engineer roles">
+          <input id="rFile" type="file" accept="application/pdf">
+          <button id="btnResume" class="primary">Add resume</button>
+        </div>
+      </details>
+    </aside>
+  </div>
 </main>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
+{
 const VIEWS = [["review", "To review"], ["approved", "Approved"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"]];
 // The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
 const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
-let view = fromHash(), state = null, poll = null, sentRows = [];
+let view = fromHash(), state = null, poll = null, wasRunning = null, lastSig = "", sentRows = [];
 const openRows = new Set();
+const edits = new Map();  // email id -> {subject, body} you typed but have not saved: survives every redraw
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const when = (iso) => iso ? new Date(iso).toLocaleString("en-IN", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
 const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "";
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"});
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {headers: opts.body && !(opts.body instanceof FormData) ? {"content-type": "application/json"} : {}, ...opts});
@@ -140,111 +226,170 @@ async function api(path, opts = {}) {
 const post = (path, body) => api(path, {method: "POST", body: body === undefined ? undefined : JSON.stringify(body)});
 const patch = (path, body) => api(path, {method: "PATCH", body: JSON.stringify(body)});
 
-function say(text, isError = false) { $("msg").textContent = text; $("msg").className = "msg" + (isError ? " error" : ""); }
-
-async function run(button, label, fn) {
-  const old = button.textContent; button.disabled = true; button.textContent = label;
-  try { await fn(); } catch (e) { say(e.message, true); } finally { button.disabled = false; button.textContent = old; await refresh(); }
+function say(text, isError = false) {
+  const t = document.createElement("div");
+  t.className = "toast" + (isError ? " error" : ""); t.textContent = text;
+  $("toasts").append(t);
+  setTimeout(() => t.remove(), isError ? 9000 : 6000);
 }
 
-async function refresh() {
-  state = await api("/api/state");
-  const s = state;
-  $("mode").className = "badge " + (s.dry_run ? "dry" : "live");
-  $("mode").textContent = s.dry_run ? "DRY RUN: nothing is sent" : "LIVE: sends from Gmail";
-  $("today").textContent = `Sent today ${s.sent_today}/${s.daily_limit}`;
-  $("gmail").className = "badge" + (s.gmail_ready ? "" : " bad");
-  $("gmail").textContent = s.gmail_ready ? "Gmail connected" : "Gmail not set";
-  $("model").textContent = s.model + (s.auto_approve_min_fit ? ` · auto-approve ${s.auto_approve_min_fit}+` : " · you approve every email");
+async function run(button, label, fn) {
+  const old = button.textContent; button.disabled = true; button.textContent = label; button.classList.add("spin");
+  try { await fn(); } catch (e) { say(e.message, true); }
+  finally { button.disabled = false; button.textContent = old; button.classList.remove("spin"); await refresh(true); }
+}
+
+// ---- the header: what is going on right now ----
+function renderHeader(s) {
+  const chips = [
+    s.dry_run ? ["dry", "Dry run: nothing is sent"] : ["on", "Live: sends from your Gmail"],
+    s.gmail_ready ? ["on", "Gmail connected"] : ["off", "Gmail not connected"],
+    ["", s.model],
+    ["", s.auto_approve_min_fit ? `Auto-approves fit ${s.auto_approve_min_fit}+` : "You approve every email"],
+  ];
+  $("chips").innerHTML = chips.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join("");
+  const c = s.counts;
+  const figs = [
+    ["review", c.review || 0, "to review"],
+    ["approved", c.approved || 0, s.schedule.send ? `approved, out at ${s.schedule.send}` : "approved"],
+    ["history", c.history || 0, "companies emailed"],
+    ["history", c.replied || 0, "replies"],
+    ["history", `${s.sent_today}/${s.daily_limit}`, "sent today"],
+  ];
+  $("figs").innerHTML = figs.map(([v, n, label], i) =>
+    `<button class="fig ${v === view && i < 3 ? "on" : ""}" data-view="${v}"><b>${esc(n)}</b><span>${esc(label)}</span></button>`).join("");
+
+  const sch = s.schedule;
+  const steps = [
+    [sch.night || "off", sch.night ? "Claude reads LinkedIn, saves posts with an HR email and writes an email for each." : "The night job is not installed: run scripts/schedule.sh install."],
+    ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
+    [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
+    [`+${s.followup_days} d`, "No reply? A short follow-up in the same thread."],
+  ];
+  $("autopilot").innerHTML = steps.map(([t, text]) => `<li><b>${esc(t)}</b><span>${esc(text)}</span></li>`).join("");
+  const lc = s.last_collect;
+  $("lastCollect").innerHTML = lc ? `Last LinkedIn collect ${esc(when(lc.at))}: <span style="color:${lc.ok ? "inherit" : "var(--bad)"}">${esc(lc.text)}</span>`
+                                  : "No LinkedIn collect yet.";
+  $("limits").textContent = `At most ${s.daily_limit} emails a day; an HR address is emailed once per ${s.same_hr_cooldown_days} days.`;
+}
+
+function renderTools(s) {
   $("btnSend").textContent = s.plan.count ? (s.dry_run ? `Write ${s.plan.count} test .eml files` : `Send approved (${s.plan.count})`) : "Send approved";
   $("btnSend").title = s.plan.message || "";
-  const lc = s.last_collect;
-  $("lastCollect").innerHTML = lc ? `Last LinkedIn collect: <b>${when(lc.at)}</b> · <span class="${lc.ok ? "" : "error"}">${esc(lc.text)}</span>`
-                                  : "No LinkedIn collect yet: the night job runs one, or click Collect.";
+  $("btnCollect").disabled = s.collect.running;
+  const running = s.collect.running || s.send.running;
+  $("progress").hidden = !running;
+  if (s.collect.running) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(s.collect.started)) / 60000));
+    $("progressText").textContent = `Claude is reading LinkedIn in its own Brave tab: started ${clock(s.collect.started)}, ${mins} min so far. It usually takes 3 to 6 minutes.`;
+    $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
+  } else if (s.send.running) {
+    $("progressText").textContent = `Sending ${s.send.done} of ${s.send.total}${s.send.last ? `: ${s.send.last}` : ""}`;
+    $("track").className = "track"; $("track").firstElementChild.style.width = `${100 * s.send.done / Math.max(1, s.send.total)}%`;
+  }
+  if (wasRunning && !running) say(s.collect.last && !s.send.total ? s.collect.last : `Done. ${s.send.last || ""}`);
+  wasRunning = running;
+  if (running && !poll) poll = setInterval(() => refresh().catch(() => {}), 3000);
+  if (!running && poll) { clearInterval(poll); poll = null; }
+}
+
+async function refresh(force = false) {
+  state = await api("/api/state");
+  const s = state;
   if (!view) {  // first visit with no #tab: open where the work is
     view = s.counts.review ? "review" : s.counts.approved ? "approved" : s.counts.history ? "history" : "review";
     history.replaceState(null, "", "#" + view);
   }
+  renderHeader(s);
+  renderTools(s);
   $("tabs").innerHTML = VIEWS.map(([v, name]) =>
-    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" ? ` (${s.counts[v] || 0})` : ""}</button>`).join("");
+    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" ? `<small>${s.counts[v] || 0}</small>` : ""}</button>`).join("");
   renderResumes();
-  $("btnCollect").disabled = s.collect.running;
-  if (s.send.running || s.collect.running) {
-    say(s.collect.running ? `${s.collect.last} (started ${when(s.collect.started)}; Claude is working in its own Brave tab, this takes a few minutes)`
-                          : `Sending ${s.send.done}/${s.send.total}... ${s.send.last}`);
-    if (!poll) poll = setInterval(refresh, 3000);
-  } else if (poll) { clearInterval(poll); poll = null; say(s.collect.last && !s.send.total ? s.collect.last : `Done. ${s.send.last}`); }
-  await loadLeads();
+  await loadLeads(force);
 }
 
 function renderResumes() {
   const rs = state.resumes;
   $("resumeCount").textContent = rs.length;
+  if ($("resumeTable").contains(document.activeElement)) return;  // you are typing in it
   $("resumeTable").innerHTML = rs.length ? rs.map((r) => `
-    <tr data-id="${r.id}">
-      <td><label title="Default"><input type="radio" name="def" ${r.is_default ? "checked" : ""} data-act="default"></label></td>
-      <td><input value="${esc(r.label)}" data-f="label" style="width:140px"></td>
-      <td style="width:100%"><input value="${esc(r.use_for)}" data-f="use_for"></td>
-      <td>${r.missing ? '<span class="error">file missing</span>' : `<a href="/api/resumes/${r.id}/file" target="_blank">View</a>`}</td>
-      <td><button data-act="save">Save</button></td>
-      <td><button class="quiet" data-act="delete">Delete</button></td>
-    </tr>`).join("") : '<tr><td class="hint">No resume yet: add one below.</td></tr>';
+    <div class="resume" data-id="${r.id}">
+      <div class="row"><input value="${esc(r.label)}" data-f="label" class="grow" aria-label="Label">
+        <label class="small muted"><input type="radio" name="def" ${r.is_default ? "checked" : ""} data-act="default" style="width:auto"> default</label></div>
+      <input value="${esc(r.use_for)}" data-f="use_for" aria-label="Use for">
+      <div class="row small">${r.missing ? '<span class="err grow">File missing</span>' : `<a href="/api/resumes/${r.id}/file" target="_blank" class="grow">View PDF</a>`}
+        <button data-act="save">Save</button><button class="ghost" data-act="delete">Delete</button></div>
+    </div>`).join("") : '<p class="small muted">No resume yet: add one below.</p>';
 }
 
+// ---- job cards ----
 function resumeSelect(lead) {
   const opts = state.resumes.map((r) => `<option value="${r.id}" ${lead.resume_id === r.id ? "selected" : ""}>${esc(r.label)}${r.is_default ? " (default)" : ""}</option>`);
-  return `<label>Resume <select data-act="resume">${!lead.resume_id ? '<option value="" selected>default</option>' : '<option value="">default</option>'}${opts.join("")}</select></label>`;
+  return `<label>Resume <select data-act="resume"><option value="" ${!lead.resume_id ? "selected" : ""}>default</option>${opts.join("")}</select></label>`;
 }
 
 function card(l) {
-  const fit = l.fit_score ?? "?";
   const fitClass = l.fit_score == null ? "" : l.fit_score >= 8 ? "hi" : l.fit_score >= 5 ? "mid" : "lo";
   const status = l.status !== "active" ? l.status : (l.email_status || "no email yet");
   const editable = l.status === "active" && l.email_id && ["draft", "approved", "failed"].includes(l.email_status);
+  const mine = edits.get(l.email_id);
   let email = "";
   if (l.status === "active" && !l.email_id) {
-    email = `<div class="email"><div class="row"><button class="primary" data-act="draft">Write email</button><button class="quiet" data-act="skip">Skip</button></div></div>`;
+    email = `<div class="email"><div class="row"><button class="primary" data-act="draft">Write email</button><button class="ghost" data-act="skip">Skip</button></div></div>`;
   } else if (editable) {
+    const body = mine ? mine.body : l.body || "";
     email = `<div class="email">
-      <span class="kind">${l.kind === "followup" ? "Follow-up" : "First email"}${l.email_status === "approved" ? " · approved" : ""}</span>
-      ${l.error ? `<span class="error">Not sent: ${esc(l.error)}</span>` : ""}
-      <input data-f="subject" value="${esc(l.subject)}">
-      <textarea data-f="body" rows="${Math.min(18, (l.body || "").split("\n").length + 2)}">${esc(l.body)}</textarea>
+      <span class="label">${l.kind === "followup" ? "Follow-up" : "First email"}${l.email_status === "approved" ? " · approved" : ""}${mine ? ' · <span class="dirty">unsaved changes</span>' : ""}</span>
+      ${l.error ? `<span class="err">Not sent: ${esc(l.error)}</span>` : ""}
+      <input data-f="subject" value="${esc(mine ? mine.subject : l.subject)}" aria-label="Subject">
+      <textarea data-f="body" rows="${Math.min(20, body.split("\n").length + 2)}" aria-label="Email">${esc(body)}</textarea>
       <div class="row">
         ${l.email_status === "approved" ? '<button data-act="unapprove">Unapprove</button>' : '<button class="good" data-act="approve">Approve</button>'}
-        <button data-act="save">Save edits</button>
+        <button data-act="save" ${mine ? "" : "disabled"}>Save edits</button>
         ${l.kind === "first" ? '<button data-act="draft">Rewrite</button>' : ""}
         <span class="grow"></span>
-        <button class="quiet" data-act="skip">Skip this job</button>
+        <button class="ghost" data-act="skip">Skip this job</button>
       </div></div>`;
   } else if (l.email_id) {
-    email = `<div class="email"><details class="post"><summary>${l.kind === "followup" ? "Follow-up" : "Email"} sent ${when(l.email_sent_at)}${l.first_sent_at && l.kind === "followup" ? ` (first email ${when(l.first_sent_at)})` : ""}: ${esc(l.subject)}</summary><pre>${esc(l.body)}</pre></details></div>`;
+    email = `<div class="email"><details class="post"><summary>${l.kind === "followup" ? "Follow-up" : "Email"} sent ${when(l.email_sent_at)}: ${esc(l.subject)}</summary><pre>${esc(l.body)}</pre></details></div>`;
   }
-  const restore = l.status !== "active" ? `<div class="row" style="margin-top:6px"><span class="hint grow">${esc(l.note || "")}</span><button data-act="restore">Restore</button></div>` : "";
+  const restore = l.status !== "active" ? `<div class="row" style="margin-top:10px"><span class="small muted grow">${esc(l.note || "")}</span><button data-act="restore">Restore</button></div>` : "";
   return `<article class="card" data-lead="${l.id}" data-email="${l.email_id || ""}">
-    <header><span class="fit ${fitClass}" title="Fit score">${fit}</span>
-      <div class="title"><b>${esc(l.company || "Unknown company")}</b> · ${esc(l.role || "role?")}</div>
-      <span class="badge">${esc(status)}</span></header>
+    <div class="head"><span class="score ${fitClass}" title="Fit score out of 10">${l.fit_score ?? "?"}</span>
+      <h3 class="grow">${esc(l.company || "Unknown company")} <span>· ${esc(l.role || "role?")}</span></h3>
+      <span class="pill ${esc(l.email_status || "")}">${esc(status)}</span></div>
     <div class="meta">
       <span>${esc(l.hr_name || "")} <a href="mailto:${esc(l.hr_email)}">${esc(l.hr_email)}</a></span>
       ${l.location ? `<span>${esc(l.location)}</span>` : ""}${l.experience ? `<span>${esc(l.experience)}</span>` : ""}
       ${l.posted ? `<span>posted ${esc(l.posted)}</span>` : ""}
-      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">post ↗</a>` : ""}
+      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}
       ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
     </div>
     ${l.fit_reason ? `<p class="reason">${esc(l.fit_reason)}</p>` : ""}
-    ${l.red_flags.length ? `<p class="flags">⚠ ${l.red_flags.map(esc).join(" · ")}</p>` : ""}
-    ${l.post_text ? `<details class="post"><summary>Post</summary><pre>${esc(l.post_text)}</pre></details>` : ""}
+    ${l.red_flags.length ? `<div class="warns">${l.red_flags.map((f) => `<span class="warn">${esc(f)}</span>`).join("")}</div>` : ""}
+    ${l.post_text ? `<details class="post"><summary>Read the post</summary><pre>${esc(l.post_text)}</pre></details>` : ""}
     ${email}${restore}
   </article>`;
 }
 
-async function loadLeads() {
+const EMPTY = {
+  review: ["Nothing to review", "New posts arrive with the night run, or click Collect from LinkedIn."],
+  approved: ["Nothing approved", "Approve emails in To review; they go out at the next send."],
+  skipped: ["Nothing skipped", "Jobs you skip land here, and never come back on their own."],
+  all: ["No jobs yet", "Collect from LinkedIn, or add a post by hand."],
+};
+
+async function loadLeads(force) {
   if (view === "history") return loadHistory();
   const leads = await api(`/api/leads?view=${view}`);
-  const skipped = state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
-  $("list").innerHTML = leads.length ? (view === "review" ? bulkBar(leads) : "") + leads.map(card).join("") :
-    `<p class="empty">${view === "review" ? "Nothing to review. Add a post above, or let the night run collect some." + skipped : "Nothing here yet."}</p>`;
+  // redraw only when something changed, so a 3 s poll never moves the page under you
+  const sig = view + JSON.stringify(leads.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
+  if (!force && sig === lastSig && $("list").firstElementChild) return;
+  lastSig = sig;
+  const [title, text] = EMPTY[view] || EMPTY.all;
+  const skipped = view === "review" && state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
+  $("list").innerHTML = leads.length ? (view === "review" ? bulkBar(leads) : "") + leads.map(card).join("")
+                                     : `<div class="empty"><b>${title}</b>${text}${skipped}</div>`;
 }
 
 // ---- To review: approve every written email at once (asks first, right in the page) ----
@@ -253,12 +398,12 @@ function bulkBar(leads) {
   if (!ready.length) return "";
   const flagged = ready.filter((l) => l.red_flags.length).length;
   const goes = state.dry_run ? "Send approved then writes them as test .eml files." :
-               state.gmail_ready ? "They go out from your Gmail at 10:30, or now with Send approved." :
-               "They go out at 10:30 once the Gmail App Password is in .env.";
+               state.gmail_ready ? `They go out from your Gmail at ${state.schedule.send || "the next send"}, or now with Send approved.` :
+               "They go out once the Gmail App Password is in .env.";
   return `<div class="bulk" id="bulk">
-    <div class="row first"><span class="grow">${ready.length} email(s) written and waiting for you${flagged ? ` · ${flagged} with ⚠ warnings` : ""}.</span>
+    <div class="first"><span class="grow">${ready.length} email(s) written and waiting for you${flagged ? ` · ${flagged} with warnings` : ""}.</span>
       <button class="good" data-act="approve-all">Approve all (${ready.length})</button></div>
-    <div class="row ask"><span class="grow"><b>Approve all ${ready.length}?</b>${flagged ? ` ${flagged} of them have ⚠ warnings.` : ""} ${goes}</span>
+    <div class="ask"><span class="grow"><b>Approve all ${ready.length}?</b>${flagged ? ` ${flagged} of them have warnings.` : ""} ${goes}</span>
       <button class="good" data-act="approve-all-yes">Yes, approve all</button><button data-act="approve-all-no">Cancel</button></div>
   </div>`;
 }
@@ -268,31 +413,34 @@ async function approveAll(button) {
     for (const c of document.querySelectorAll(".card")) {  // keep edits you typed but did not save
       if (!c.querySelector('[data-act="approve"]')) continue;
       await patch(`/api/emails/${c.dataset.email}`, {subject: c.querySelector('[data-f="subject"]').value, body: c.querySelector('[data-f="body"]').value});
+      edits.delete(Number(c.dataset.email));
     }
     const r = await post("/api/drafts/approve-all");
-    say(`Approved ${r.approved} email(s): they are in the Approved tab now (Unapprove there takes one back).`);
+    say(`Approved ${r.approved} email(s). They are in Approved now; Unapprove there takes one back.`);
   });
 }
 
 // ---- History: every email that went out, newest first ----
 async function loadHistory() {
   sentRows = await api("/api/history");
-  if (!$("histSearch")) {  // build the frame once, so typing in the search box survives the 3 s refreshes
+  if (!$("histSearch")) {  // build the frame once, so typing in the search box survives the refreshes
+    lastSig = "";
     $("list").innerHTML = `
-      <div class="row" style="margin-bottom:10px"><input id="histSearch" class="grow" placeholder="Search company, role, HR name or email"><span id="histCount" class="hint"></span></div>
-      <table class="hist"><colgroup><col style="width:110px"><col><col style="width:26%"><col style="width:80px"><col style="width:150px"><col style="width:160px"></colgroup><thead><tr><th>Sent</th><th>Company · role</th><th>To</th><th>Email</th><th>Resume</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table>`;
+      <div class="row" style="margin-bottom:12px"><input id="histSearch" class="grow" placeholder="Search company, role, HR name or email" aria-label="Search history"><span id="histCount" class="small muted"></span></div>
+      <div class="hist-wrap"><table class="hist"><colgroup><col style="width:110px"><col><col style="width:26%"><col style="width:90px"><col style="width:150px"><col style="width:160px"></colgroup>
+      <thead><tr><th>Sent</th><th>Company · role</th><th>To</th><th>Email</th><th>Resume</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table></div>`;
     $("histSearch").addEventListener("input", renderHistory);
   }
   renderHistory();
 }
 
 function outcome(r) {
-  if (r.outcome === "replied") return '<span class="badge live">replied</span>';
-  if (r.outcome === "bounced") return '<span class="badge bad">bounced</span>';
-  if (r.kind === "followup") return '<span class="badge">follow-up sent</span>';
-  if (r.outcome === "followed_up") return `<span class="badge">followed up ${day(r.followup_sent_at)}</span>`;
-  const due = r.followup_due <= new Date().toISOString().slice(0, 10);
-  return `<span class="badge">waiting</span><div class="sub">${due ? "follow-up due now" : `follow-up on ${day(r.followup_due)}`}</div>`;
+  if (r.outcome === "replied") return '<span class="pill approved">replied</span>';
+  if (r.outcome === "bounced") return '<span class="pill failed">bounced</span>';
+  if (r.kind === "followup") return '<span class="pill">follow-up sent</span>';
+  if (r.outcome === "followed_up") return `<span class="pill">followed up ${day(r.followup_sent_at)}</span>`;
+  const due = r.followup_due <= today();
+  return `<span class="pill">waiting</span><div class="sub">${due ? "follow-up due now" : `follow-up on ${day(r.followup_due)}`}</div>`;
 }
 
 function renderHistory() {
@@ -302,7 +450,7 @@ function renderHistory() {
   $("histCount").textContent = sentRows.length ? `${sentRows.length} email(s) to ${companies} compan${companies === 1 ? "y" : "ies"}` : "";
   $("histBody").innerHTML = rows.length ? rows.map((r) => `
     <tr class="h" data-id="${r.id}">
-      <td>${day(r.sent_at)}<div class="sub">${new Date(r.sent_at).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"})}</div></td>
+      <td>${day(r.sent_at)}<div class="sub">${clock(r.sent_at)}</div></td>
       <td><b>${esc(r.company || "Unknown")}</b><div>${esc(r.role || "")}</div>${r.location ? `<div class="sub">${esc(r.location)}</div>` : ""}</td>
       <td>${esc(r.hr_name || "")}<div class="sub">${esc(r.hr_email)}</div></td>
       <td>${r.kind === "followup" ? "Follow-up" : "First"}</td>
@@ -310,14 +458,25 @@ function renderHistory() {
       <td>${outcome(r)}</td>
     </tr>
     <tr class="b" data-for="${r.id}" ${openRows.has(r.id) ? "" : "hidden"}><td colspan="6">
-      <div class="sub" style="margin-bottom:6px">Subject: <b>${esc(r.subject)}</b>${r.post_url ? ` · <a href="${esc(r.post_url)}" target="_blank" rel="noopener">post ↗</a>` : ""}</div>
+      <div class="sub" style="margin-bottom:6px">Subject: <b>${esc(r.subject)}</b>${r.post_url ? ` · <a href="${esc(r.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}</div>
       <pre>${esc(r.body)}</pre></td></tr>`).join("")
-    : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "No email has been sent yet. Each one you send shows up here: who, which company and role, and what happened after."}</td></tr>`;
+    : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "<b>No email sent yet</b>Every email that goes out shows up here: who, which company and role, and what happened after."}</td></tr>`;
 }
 
 // ---- events (one listener per area, like event delegation in any vanilla JS app) ----
-$("tabs").addEventListener("click", (e) => { const v = e.target.dataset.view; if (v) v === view ? refresh() : (location.hash = v); });
-window.addEventListener("hashchange", () => { view = fromHash() || "review"; refresh(); });
+const goTo = (v) => v === view ? refresh(true) : (location.hash = v);
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
+$("figs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
+window.addEventListener("hashchange", () => { view = fromHash() || "review"; lastSig = ""; refresh(true); });
+
+$("list").addEventListener("input", (e) => {  // remember what you type, so no redraw loses it
+  const cardEl = e.target.closest(".card"); if (!cardEl || !e.target.dataset.f) return;
+  const id = Number(cardEl.dataset.email);
+  const first = !edits.has(id);
+  edits.set(id, {subject: cardEl.querySelector('[data-f="subject"]').value, body: cardEl.querySelector('[data-f="body"]').value});
+  if (first) { cardEl.querySelector('[data-act="save"]').disabled = false;
+    cardEl.querySelector(".label").insertAdjacentHTML("beforeend", ' · <span class="dirty">unsaved changes</span>'); }
+});
 
 $("list").addEventListener("click", async (e) => {
   const row = e.target.closest("tr.h");
@@ -326,23 +485,25 @@ $("list").addEventListener("click", async (e) => {
     body.hidden = !body.hidden; body.hidden ? openRows.delete(id) : openRows.add(id);
     return;
   }
-  const act = e.target.dataset.act; if (!act || e.target.tagName === "SELECT") return;
+  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const act = btn.dataset.act;
   if (act.startsWith("approve-all")) {
-    if (act === "approve-all-yes") return approveAll(e.target);
+    if (act === "approve-all-yes") return approveAll(btn);
     $("bulk").classList.toggle("asking", act === "approve-all");
     return;
   }
-  const cardEl = e.target.closest(".card"), lead = cardEl.dataset.lead, email = cardEl.dataset.email;
+  const cardEl = btn.closest(".card"), lead = cardEl.dataset.lead, email = cardEl.dataset.email;
   const fields = () => ({subject: cardEl.querySelector('[data-f="subject"]').value, body: cardEl.querySelector('[data-f="body"]').value});
+  const done = () => edits.delete(Number(email));
   const actions = {
-    draft: ["Writing...", () => post(`/api/leads/${lead}/draft`)],
-    save: ["Saving...", () => patch(`/api/emails/${email}`, fields())],
-    approve: ["Approving...", async () => { await patch(`/api/emails/${email}`, fields()); await post(`/api/emails/${email}/approve`); }],
+    draft: ["Claude is writing...", async () => { await post(`/api/leads/${lead}/draft`); done(); }],
+    save: ["Saving...", async () => { await patch(`/api/emails/${email}`, fields()); done(); say("Saved."); }],
+    approve: ["Approving...", async () => { await patch(`/api/emails/${email}`, fields()); await post(`/api/emails/${email}/approve`); done(); }],
     unapprove: ["...", () => post(`/api/emails/${email}/unapprove`)],
-    skip: ["...", () => post(`/api/leads/${lead}/skip`, {})],
+    skip: ["...", async () => { await post(`/api/leads/${lead}/skip`, {}); done(); }],
     restore: ["...", () => post(`/api/leads/${lead}/restore`)],
   };
-  if (actions[act]) await run(e.target, ...actions[act]);
+  if (actions[act]) await run(btn, ...actions[act]);
 });
 
 $("list").addEventListener("change", async (e) => {
@@ -354,19 +515,19 @@ $("list").addEventListener("change", async (e) => {
 
 $("resumeTable").addEventListener("click", async (e) => {
   const act = e.target.dataset.act; if (!act) return;
-  const row = e.target.closest("tr"), id = row.dataset.id;
-  const val = (f) => row.querySelector(`[data-f="${f}"]`).value;
+  const box = e.target.closest(".resume"), id = box.dataset.id;
+  const val = (f) => box.querySelector(`[data-f="${f}"]`).value;
   try {
     if (act === "default") await patch(`/api/resumes/${id}`, {make_default: true});
     if (act === "save") await patch(`/api/resumes/${id}`, {label: val("label"), use_for: val("use_for")});
     if (act === "delete") await api(`/api/resumes/${id}`, {method: "DELETE"});
     say("Resumes updated.");
   } catch (err) { say(err.message, true); }
-  refresh();
+  document.activeElement.blur(); refresh(true);
 });
 
 $("btnResume").onclick = (e) => run(e.target, "Uploading...", async () => {
-  const f = $("rFile").files[0]; if (!f) throw new Error("choose a PDF first");
+  const f = $("rFile").files[0]; if (!f) throw new Error("Choose a PDF first.");
   const form = new FormData(); form.append("label", $("rLabel").value); form.append("use_for", $("rUse").value); form.append("file", f);
   await api("/api/resumes", {method: "POST", body: form});
   $("rLabel").value = $("rUse").value = ""; $("rFile").value = ""; say("Resume added.");
@@ -375,27 +536,27 @@ $("btnResume").onclick = (e) => run(e.target, "Uploading...", async () => {
 $("btnPaste").onclick = (e) => run(e.target, "Claude is reading it...", async () => {
   const r = await post("/api/leads/paste", {text: $("pasteText").value, post_url: $("pasteUrl").value || null});
   if (r.added.length) { $("pasteText").value = $("pasteUrl").value = ""; const a = r.added[0];
-    say(a.status === "skipped" ? `Added but skipped: it looks like a scam (see Skipped).` : `Added ${a.company} · ${a.role} (fit ${a.fit_score}/10). Click "Write email" on it below.`); }
+    say(a.status === "skipped" ? "Added but skipped: it looks like a scam (see Skipped)." : `Added ${a.company} · ${a.role} (fit ${a.fit_score}/10). Click Write email on it.`); }
   else if (r.duplicates.length) say(`Already have it: ${r.duplicates[0].same_as}`, true);
   else say(`Not added: ${r.rejected[0]?.reason}`, true);
 });
 
 $("btnCollect").onclick = (e) => run(e.target, "Starting...", async () => {
   await post(`/api/collect?range=${$("range").value}`);
-  say("Claude is reading LinkedIn in its own Brave tab...");
+  say("Claude is reading LinkedIn in its own Brave tab.");
 });
 
 $("btnDraft").onclick = (e) => run(e.target, "Claude is writing...", async () => {
   const r = await post("/api/drafts/all");
   say(`Wrote ${r.drafted} email(s)` + (r.auto_approved ? `, ${r.auto_approved} auto-approved` : "") +
-      (r.below_min_fit ? `. ${r.below_min_fit} lead(s) under fit ${state.min_fit_score} left for you to decide` : "") +
+      (r.below_min_fit ? `. ${r.below_min_fit} job(s) under fit ${state.min_fit_score} left for you to decide` : "") +
       (r.failed.length ? `. ${r.failed.length} failed: ${r.failed[0].error}` : "") + ".");
 });
 
 $("btnSend").onclick = (e) => run(e.target, "Starting...", async () => {
   const r = await post("/api/send");
-  if (r.started) say(`Sending ${r.started} email(s), with a pause between each...`);
-  else if (r.dry_run) say(`Dry run: wrote ${r.files.length} .eml file(s) to data/outbox (double-click to open in Mail). Nothing was sent.` + (r.failed.length ? ` ${r.failed.length} failed: ${r.failed[0].error}` : ""));
+  if (r.started) say(`Sending ${r.started} email(s), 20 seconds apart.`);
+  else if (r.dry_run) say(`Dry run: wrote ${r.files.length} .eml file(s) to data/outbox. Nothing was sent.` + (r.failed.length ? ` ${r.failed.length} failed: ${r.failed[0].error}` : ""));
   else say(r.message || "Done.");
 });
 
@@ -406,11 +567,12 @@ $("btnReplies").onclick = (e) => run(e.target, "Checking Gmail...", async () => 
 
 $("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {
   const r = await post("/api/followups/draft");
-  say(`Drafted ${r.drafted} follow-up(s) (for emails sent ${state.followup_days}+ days ago with no reply). ${r.replies.message || ""}`);
+  say(`Drafted ${r.drafted} follow-up(s) for emails sent ${state.followup_days}+ days ago with no reply. ${r.replies.message || ""}`);
 });
 
-$("btnRefresh").onclick = () => refresh();
-refresh().catch((e) => say(e.message, true));
+$("btnRefresh").onclick = (e) => run(e.target, "↻", async () => {});
+refresh(true).catch((e) => say(e.message, true));
+}
 </script>
 </body>
 </html>

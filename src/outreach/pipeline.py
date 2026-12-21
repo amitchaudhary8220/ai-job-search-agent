@@ -426,6 +426,20 @@ def list_leads(view: str = "review") -> list[dict]:
     return leads
 
 
+def schedule() -> dict:
+    """The times the night and send jobs are really installed at (scripts/schedule.sh), or None if not installed."""
+    import plistlib
+    out = {}
+    for job in ("night", "send"):
+        path = Path.home() / "Library" / "LaunchAgents" / f"local.job-outreach.{job}.plist"
+        try:
+            at = plistlib.loads(path.read_bytes())["StartCalendarInterval"]
+            out[job] = f"{at['Hour']:02d}:{at['Minute']:02d}"
+        except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException):
+            out[job] = None
+    return out
+
+
 def state() -> dict:
     with db.connect() as con:
         leads = db.leads_with_latest_email(con)
@@ -437,5 +451,6 @@ def state() -> dict:
             "daily_limit": settings.daily_limit, "sent_today": sent_today, "min_fit_score": settings.min_fit_score,
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
             "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
-            "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(),
+            "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(), "schedule": schedule(),
+            "same_hr_cooldown_days": settings.same_hr_cooldown_days,
             "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}
