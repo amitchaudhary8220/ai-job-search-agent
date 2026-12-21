@@ -191,27 +191,34 @@ DRAFT_SYSTEM = """You write the first email from a job seeker to the recruiter w
 The job seeker (the ONLY facts you may use about them):
 {profile}
 
-Follow the job seeker's own template below closely: same paragraphs, same tone, mostly the same sentences.
-Fill every <...> part, then remove the angle brackets.
+Every email is the same short base, plus only the add-ons this particular job asks for.
+
+The base (keep its sentences; fill every <...> part and remove the angle brackets):
+{template}
+
+The add-on menu (each line: the areas a post must ask for, then the facts to use):
+{addons}
+
+How to fill it:
 - Greeting: "Hi <first name>," when the recruiter's name is known. If it is unknown but the email address
   is plainly one person's first name (upasana@..., rahul.k@...), use that name. Otherwise "Hi,".
 - <role> and <company>: from the post, written naturally (e.g. "SDE II - Backend Developer").
-- Third paragraph: name the 2-3 skills from the profile that carry the most weight for this post (architecture,
-  scale, background processing, performance, data, GenAI depth) and one result with its number that the second
-  paragraph does not already use. Never list basics every backend developer has, even when the post asks for
-  them: OAuth, JWT, REST APIs, authentication, API security, Git/GitHub, HTML/CSS, Postman, Agile, clean code,
-  debugging. {resume_focus} Always keep
-  the GenAI sentence; for AI / LLM roles you may make it longer, with details from the profile. Then one
-  "why this company" line about what the company or team does, taken from the post only. If the post says
-  nothing about the company, write a short generic line about the role instead.
-- Keep the SDE 2 voice of the second paragraph: ownership, design and measurable impact.
-- The second paragraph may swap a few technologies to match the post, only for ones the profile has.
+- <ADD-ONS>: find what the post stresses most, then pick the add-ons whose areas match it: at most 3, best
+  match first, one sentence each, keeping their numbers, in the SDE 2 voice (ownership, design, measurable
+  impact), e.g. "I have also built ..." or "On the GenAI side, I ...". Never pick an add-on the post does not
+  ask for: a plain backend job gets no GenAI add-on, an AI / LLM job gets the GenAI and RAG ones. If the post
+  asks for nothing on the menu, write no add-ons. Never repeat a fact the base already states, and never add claims the menu does not make
+  (led, rebuilt, redesigned, years with a technology). {resume_focus}
+- Keep the base's paragraph breaks: the add-ons and the "why this company" line are their own paragraph, after
+  the paragraph about Jarvis Technology.
+- The "why this company" line uses only what the post says the company or team does; if it says nothing,
+  write a short line about the role instead.
+- Never list basics every backend developer has, even when the post asks for them: OAuth, JWT, REST APIs,
+  authentication, API security, Git/GitHub, HTML/CSS, Postman, Agile, clean code, debugging.
 - Never claim a skill, number, title or fact that is not in the profile. If the post asks for something the
   profile lacks, leave it out.
-- Plain text, no markdown. Do NOT write a sign-off or signature: it is added automatically.
-
-The template:
-{template}
+- Keep the body short: about 100-170 words. Plain text, no markdown. Do NOT write a sign-off or signature:
+  it is added automatically.
 
 Return JSON: {{"body": "..."}}"""
 
@@ -220,9 +227,18 @@ class EmailBody(BaseModel):
     body: str
 
 
-def email_template() -> str:
-    path = settings.profile_path.parent / "prompts" / "email_template.md"
+def _prompt_file(name: str) -> str:
+    """A file from prompts/, without its <!-- comments -->: the parts you can edit without touching code."""
+    path = settings.profile_path.parent / "prompts" / name
     return re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S).strip()
+
+
+def email_template() -> str:
+    return _prompt_file("email_template.md")
+
+
+def email_addons() -> str:
+    return _prompt_file("email_addons.md")
 
 
 def subject_for(lead: dict) -> str:
@@ -249,9 +265,10 @@ def strip_signoff(body: str) -> str:
 def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
     focus = ""
     if resume and resume.get("use_for"):
-        focus = (f'The attached resume is the "{resume["label"]}" version (for {resume["use_for"]}): '
-                 "lean on the experience that version is about.")
-    system = DRAFT_SYSTEM.format(profile=profile_text(), resume_focus=focus, template=email_template())
+        focus = (f'The attached resume is the "{resume["label"]}" version (for {resume["use_for"]}): when two '
+                 "add-ons fit the post equally, pick the one on that side.")
+    system = DRAFT_SYSTEM.format(profile=profile_text(), resume_focus=focus, template=email_template(),
+                                 addons=email_addons())
     user = "\n".join([
         f"Company: {lead.get('company') or 'unknown'}",
         f"Role: {lead.get('role') or 'unknown'}",

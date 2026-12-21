@@ -164,6 +164,9 @@ def test_subject_and_template_match_your_own_emails():
     assert llm.subject_for({"role": "SDE II  - Backend", "company": "Skeps"}) == "Application for SDE II - Backend at Skeps"
     template = llm.email_template()
     assert template.startswith("Hi <first name>,") and "<!--" not in template
+    assert "<ADD-ONS>" in template and "OAuth" not in template
+    addons = llm.email_addons()
+    assert "<!--" not in addons and "GenAI" in addons and "OAuth" not in addons
 
 
 def test_auto_approve_only_strong_clean_matches(monkeypatch):
