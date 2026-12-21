@@ -71,6 +71,10 @@ class Settings:
     night_retry_minutes: int = field(default_factory=lambda: _int("NIGHT_RETRY_MINUTES", 20))
     night_attempts: int = field(default_factory=lambda: _int("NIGHT_ATTEMPTS", 3))
 
+    # MongoDB Atlas: a cloud copy of leads / emails / resume list (the PDFs stay on the Mac). Empty = off.
+    mongodb_uri: str = field(default_factory=lambda: _env("MONGODB_URI"))
+    mongodb_db: str = field(default_factory=lambda: _env("MONGODB_DB", "job_outreach"))
+
     # Safety rails
     dry_run: bool = field(default_factory=lambda: _flag("DRY_RUN", True))           # true = write .eml files, send nothing
     daily_limit: int = field(default_factory=lambda: _int("DAILY_LIMIT", 15))       # emails per day, first + follow-ups

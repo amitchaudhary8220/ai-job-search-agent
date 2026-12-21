@@ -283,3 +283,30 @@ def test_csv_export_and_import(tmp_path):
     report = pipeline.add_leads(pipeline.leads_from_csv(mine), "csv")
     assert [a["company"] for a in report["added"]] == ["Gamma AI"]
     assert len(report["duplicates"]) == 1 and len(report["rejected"]) == 1
+
+
+def test_mongo_sync_copies_rows_without_files(monkeypatch):
+    from outreach import mongo_sync
+    assert "skipped" in mongo_sync.sync()  # no MONGODB_URI: nothing happens
+
+    written = {}
+
+    class FakeCollection:
+        def __init__(self, name): self.name = name
+        def bulk_write(self, ops, ordered): written[self.name] = ops
+        def delete_many(self, query): written[self.name + "_deleted"] = query
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        def __getitem__(self, db_name): return type("DB", (), {"__getitem__": lambda s, n: FakeCollection(n)})()
+        def close(self): pass
+
+    import pymongo
+    monkeypatch.setattr(pymongo, "MongoClient", FakeClient)
+    monkeypatch.setattr(settings, "mongodb_uri", "mongodb+srv://test")
+    pipeline.add_leads([{"post_text": POST}])
+    out = mongo_sync.sync()
+    assert out["synced"] == {"leads": 1, "emails": 0, "resumes": 1}
+    resume_doc = written["resumes"][0]._doc["$set"]
+    assert "path" not in resume_doc and resume_doc["label"] == "Main"   # the PDF location never goes up
+    assert written["leads"][0]._filter == {"_id": 1}

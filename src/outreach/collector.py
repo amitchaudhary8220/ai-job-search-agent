@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from datetime import time as clock_time
 from urllib.parse import quote
 
-from . import db, pipeline
+from . import db, mongo_sync, pipeline
 from .config import ROOT, settings
 
 RANGES = {"24h": "past-24h", "week": "past-week", "month": "past-month"}
@@ -71,7 +71,12 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
         if attempt == settings.night_attempts or (not force and window_start(retry_at) != started):
             break  # no tries left, or the next one would fall outside tonight's window
         time.sleep(settings.night_retry_minutes * 60)
-    return {"attempts": attempts, "followups": pipeline.draft_followups(), "csv": str(pipeline.export_csv())}
+    out = {"attempts": attempts, "followups": pipeline.draft_followups(), "csv": str(pipeline.export_csv())}
+    try:
+        out["mongo"] = mongo_sync.sync()
+    except Exception as e:  # noqa: BLE001  Atlas down or a wrong password must not fail the night job
+        out["mongo"] = {"error": str(e)[:300]}
+    return out
 
 
 def auto_range() -> str:

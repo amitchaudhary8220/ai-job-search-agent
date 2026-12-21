@@ -1,7 +1,7 @@
 # Job Outreach - learning project 5.   Usage: make <target>    e.g.  make run   |   make collect RANGE=week
 RANGE ?= auto
 
-.PHONY: help setup run test collect night send export status schedule unschedule schedule-status
+.PHONY: help setup run test collect night send sync export status schedule unschedule schedule-status
 
 help: ## Show all commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -24,6 +24,9 @@ night: ## The whole night job now: collect + write emails + follow-ups
 
 send: ## Send approved emails now (daily limit applies)
 	uv run outreach-cli send
+
+sync: ## Copy leads, emails and the resume list to MongoDB Atlas
+	uv run outreach-cli sync
 
 export: ## Write every lead to data/leads.csv
 	uv run outreach-cli export

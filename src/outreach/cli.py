@@ -7,6 +7,7 @@
   uv run outreach-cli draft           write emails for new leads
   uv run outreach-cli followups       check replies, then draft follow-ups that are due
   uv run outreach-cli send            send approved emails (daily limit applies)
+  uv run outreach-cli sync            copy leads, emails and the resume list to MongoDB Atlas
   uv run outreach-cli status          counts per view
 """
 
@@ -15,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import collector, db, pipeline
+from . import collector, db, mongo_sync, pipeline
 
 
 def read_leads(path: Path) -> list[dict]:
@@ -36,7 +37,7 @@ def main(argv: list[str] | None = None) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--range", default="auto", choices=["auto", *collector.RANGES])
     sub.choices["night"].add_argument("--force", action="store_true", help="run even outside the night window")
-    for name in ("draft", "followups", "send", "status"):
+    for name in ("draft", "followups", "send", "sync", "status"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
 
@@ -57,6 +58,8 @@ def main(argv: list[str] | None = None) -> None:
         result = pipeline.draft_all_new()
     elif args.cmd == "followups":
         result = pipeline.draft_followups()
+    elif args.cmd == "sync":
+        result = mongo_sync.sync()
     elif args.cmd == "send":
         result = pipeline.send_approved()
     else:

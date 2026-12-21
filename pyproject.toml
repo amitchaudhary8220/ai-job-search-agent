@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.168.4",
     "openai>=3.74.1",
     "pydantic>=2.14.4",
+    "pymongo>=4.20.3",
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.37",
     "uvicorn>=0.58.0",

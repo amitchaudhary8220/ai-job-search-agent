@@ -46,6 +46,12 @@ morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minute
   Company / Company Name, Designation / Role / Title, Email / HR Email, Name, Location, Link, Description).
   Rows go through the same checks (duplicates, valid email), then **Write emails** → approve → send.
 
+## MongoDB Atlas
+
+The app works from a local SQLite file (`data/outreach.db`), so the night job never depends on the network.
+With `MONGODB_URI` set in `.env`, every night run (and `make sync`) copies `leads`, `emails` and the resume
+list (labels only) into the Atlas database `job_outreach`. Resume PDFs stay on this Mac.
+
 ## Commands
 
 `make help` lists them all: `run`, `collect`, `night`, `send`, `status`, `schedule`, `unschedule`, `test`.
