@@ -1,7 +1,7 @@
 # Job Outreach - learning project 5.   Usage: make <target>    e.g.  make run   |   make collect RANGE=week
 RANGE ?= auto
 
-.PHONY: help setup run test collect night send sync export status schedule unschedule schedule-status
+.PHONY: help setup install-command run test collect night send sync export status schedule unschedule schedule-status
 
 help: ## Show all commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -9,6 +9,10 @@ help: ## Show all commands
 setup: ## Install Python deps and create .env
 	uv sync
 	@test -f .env || (cp .env.example .env && echo "Created .env: fill it in")
+
+install-command: ## Add the job-outreach command to your terminal (job-outreach start | stop | status)
+	mkdir -p $(HOME)/.local/bin && ln -sf "$(CURDIR)/scripts/job-outreach" $(HOME)/.local/bin/job-outreach
+	@echo "Done. In any terminal: job-outreach start   (job-outreach help for the rest)"
 
 run: ## Start the app: http://127.0.0.1:8765
 	uv run outreach

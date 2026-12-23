@@ -65,7 +65,22 @@ list (labels only) into the Atlas database `job_outreach`. Resume PDFs stay on t
 
 ## Commands
 
-`make help` lists them all: `run`, `collect`, `night`, `send`, `status`, `schedule`, `unschedule`, `test`.
+From any terminal, after `make install-command` once:
+
+```
+job-outreach            start the page in the background and open it (same as: job-outreach start)
+job-outreach stop       stop the page; the 01:00 and 10:30 jobs stay scheduled
+job-outreach restart    after changing .env
+job-outreach status     page up?  nightly jobs on?  leads in each tab
+job-outreach logs       follow the page's log
+job-outreach schedule on|off|status
+job-outreach collect --range 24h     anything else goes to outreach-cli
+```
+
+The page runs under launchd (`data/local.job-outreach.app.plist`, log `data/logs/app.log`): closing the terminal
+does not stop it, and launchd restarts it if it crashes. It does not start by itself after a Mac restart.
+
+Inside the project folder, `make help` lists them all: `run`, `collect`, `night`, `send`, `status`, `schedule`, `unschedule`, `test`.
 
 ## How it is built
 
