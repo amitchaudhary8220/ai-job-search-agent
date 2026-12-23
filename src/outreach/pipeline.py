@@ -437,6 +437,7 @@ def schedule() -> dict:
             out[job] = f"{at['Hour']:02d}:{at['Minute']:02d}"
         except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException):
             out[job] = None
+    out["limit_retry"] = settings.night_limit_retry_at
     return out
 
 

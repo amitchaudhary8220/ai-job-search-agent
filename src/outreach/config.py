@@ -70,6 +70,8 @@ class Settings:
     night_window: str = field(default_factory=lambda: _env("NIGHT_WINDOW", "00:00-05:00"))
     night_retry_minutes: int = field(default_factory=lambda: _int("NIGHT_RETRY_MINUTES", 20))
     night_attempts: int = field(default_factory=lambda: _int("NIGHT_ATTEMPTS", 3))
+    # If your Claude usage limit is used up when the night job runs, it waits until this time and tries once more.
+    night_limit_retry_at: str = field(default_factory=lambda: _env("NIGHT_LIMIT_RETRY_AT", "03:00"))
 
     # MongoDB Atlas: a cloud copy of leads / emails / resume list (the PDFs stay on the Mac). Empty = off.
     mongodb_uri: str = field(default_factory=lambda: _env("MONGODB_URI"))

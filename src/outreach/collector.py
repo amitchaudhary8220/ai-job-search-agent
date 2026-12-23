@@ -67,6 +67,47 @@ def window_start(now: datetime | None = None) -> datetime | None:
     return datetime.combine(now.date() - timedelta(days=1), a) if t < b else None
 
 
+LIMIT_RE = re.compile(r"usage limit|rate.?limit|limit reached|hit your (usage )?limit|out of usage|\b429\b|"
+                      r"resets? (at )?\d{1,2}(:\d{2})?\s?(am|pm)", re.I)
+
+
+def is_claude_limit(message: str | None) -> bool:
+    """True when Claude refused because your plan's usage limit is used up (not a LinkedIn or Brave problem)."""
+    return bool(message and LIMIT_RE.search(message))
+
+
+def seconds_until(hhmm: str, started: datetime, now: datetime | None = None) -> int | None:
+    """Seconds from now to HH:MM tonight (counted from when the night window began), or None if it has passed."""
+    now = now or datetime.now()
+    hour, minute = map(int, hhmm.split(":"))
+    target = started.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target < started:
+        target += timedelta(days=1)  # a window that crosses midnight: 03:00 is the next morning
+    if target <= now or window_start(target) != started:
+        return None
+    return int((target - now).total_seconds())
+
+
+def _wait_for_limit(started: datetime | None, what: str) -> bool:
+    """Your Claude limit is used up: sleep until NIGHT_LIMIT_RETRY_AT (03:00) if that is still ahead tonight."""
+    wait = seconds_until(settings.night_limit_retry_at, started) if started else None
+    if wait is None:
+        return False
+    save_summary(False, f"Claude limit reached while {what}; trying again at {settings.night_limit_retry_at}")
+    time.sleep(wait)  # the job runs under caffeinate -i, so the Mac stays awake through the wait
+    return True
+
+
+def _window_ended(started: datetime | None, force: bool) -> bool:
+    """Checked after every wait. A sleeping Mac pauses the wait (sleep time does not count), so a 20-minute
+    retry can wake up at 8 AM: then stop, rather than read LinkedIn and use your Claude plan during your day."""
+    if force or window_start() == started:
+        return False
+    save_summary(False, f"The night window {settings.night_window} ended before the next try "
+                        "(the Mac was asleep: keep it plugged in with the lid open)")
+    return True
+
+
 def night(range_key: str = "auto", force: bool = False) -> dict:
     """The scheduled job: collect (retrying inside the window), draft follow-ups, refresh the CSV.
     Outside the window it does nothing, so a 1 AM job that macOS runs late at 9 AM (the Mac was asleep)
@@ -78,17 +119,29 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
         last = last_collect()
         if last and last >= started:
             return {"skipped": f"already collected tonight at {last:%H:%M}"}
-    attempts = []
+    attempts, waited_for_limit = [], False
     for attempt in range(1, settings.night_attempts + 1):
+        if attempt > 1 and _window_ended(started, force):
+            break
         result = collect(range_key)
         attempts.append(result)
         error = result.get("message")
         if not error or "LinkedIn stopped" in error or "already collecting" in error:
             break  # done, or LinkedIn showed a check: trying again would only look more like a bot
+        if is_claude_limit(error):  # retrying every 20 minutes cannot help: wait for 03:00, once
+            if waited_for_limit or force or not _wait_for_limit(started, "reading LinkedIn"):
+                break
+            waited_for_limit = True
+            continue
         retry_at = datetime.now() + timedelta(minutes=settings.night_retry_minutes)
         if attempt == settings.night_attempts or (not force and window_start(retry_at) != started):
             break  # no tries left, or the next one would fall outside tonight's window
         time.sleep(settings.night_retry_minutes * 60)
+    drafts = (attempts[-1].get("drafts") or {}) if attempts else {}
+    if any(is_claude_limit(f.get("error")) for f in drafts.get("failed", [])):  # posts saved, emails not written
+        if (not waited_for_limit and not force and _wait_for_limit(started, "writing the emails")
+                and not _window_ended(started, force)):
+            attempts.append({"drafts_retry": pipeline.draft_all_new()})
     out = {"attempts": attempts, "followups": pipeline.draft_followups(), "csv": str(pipeline.export_csv())}
     try:
         out["mongo"] = mongo_sync.sync()

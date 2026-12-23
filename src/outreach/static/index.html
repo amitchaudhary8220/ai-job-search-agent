@@ -262,6 +262,7 @@ function renderHeader(s) {
   const sch = s.schedule;
   const steps = [
     [sch.night || "off", sch.night ? "Claude reads LinkedIn, saves posts with an HR email and writes an email for each." : "The night job is not installed: run scripts/schedule.sh install."],
+    ...(sch.night ? [[sch.limit_retry, "Only if your Claude limit was used up at " + sch.night + ": it tries once more."]] : []),
     ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
     [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
     [`+${s.followup_days} d`, "No reply? A short follow-up in the same thread."],

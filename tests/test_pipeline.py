@@ -320,6 +320,53 @@ def test_night_skips_outside_window_and_retries_inside(monkeypatch):
     assert len(calls) == 3                                           # a LinkedIn check is never retried
 
 
+def test_claude_limit_waits_for_three_am_once(monkeypatch):
+    from datetime import datetime as dt
+    for text in ["Claude AI usage limit reached|1734567890", "5-hour limit reached \u2219 resets 3am",
+                 "You've hit your limit \u00b7 resets 3am (Asia/Calcutta)", 'API Error: 429 {"type":"rate_limit_error"}']:
+        assert collector.is_claude_limit(text), text
+    assert not collector.is_claude_limit("claude CLI failed (exit 1): Brave is not open")
+    assert not collector.is_claude_limit("LinkedIn stopped the run: captcha")
+
+    monkeypatch.setattr(settings, "night_window", "00:00-05:00")
+    started = dt(2026, 12, 22, 0, 0)
+    assert collector.seconds_until("03:00", started, dt(2026, 12, 22, 1, 0)) == 2 * 3600
+    assert collector.seconds_until("03:00", started, dt(2026, 12, 22, 3, 30)) is None   # already past
+    monkeypatch.setattr(settings, "night_window", "23:00-05:00")                     # across midnight
+    assert collector.seconds_until("03:00", dt(2026, 12, 21, 23, 0), dt(2026, 12, 21, 23, 30)) == int(3.5 * 3600)
+
+    monkeypatch.setattr(settings, "night_window", "00:00-23:59")
+    naps, calls = [], []
+    monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=naps.append))
+    monkeypatch.setattr(collector, "seconds_until", lambda hhmm, started, now=None: 7200)
+    limit = {"message": "Claude stopped: You've hit your limit \u00b7 resets 3am"}
+    results = iter([limit, {"found": 0, "added": 0}])
+    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or next(results))
+    collector.night()
+    assert len(calls) == 2 and naps == [7200]          # waited once for 03:00, then the retry worked
+    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or limit)
+    naps.clear()
+    collector.night(force=True)
+    assert len(calls) == 3 and naps == []              # a manual run never sits waiting for hours
+
+
+def test_night_stops_when_the_mac_slept_past_the_window(monkeypatch):
+    """Last night: 01:00 had no network, the Mac slept, and the 20-minute retry woke at 07:56."""
+    from datetime import datetime as dt
+    monkeypatch.setattr(settings, "night_window", "00:00-05:00")
+    clock = iter([dt(2026, 12, 23, 1, 0), dt(2026, 12, 23, 7, 56)])        # before and after the nap
+    real = collector.window_start
+    tonight = dt(2026, 12, 23, 0, 0)  # the planned retry time (now + 20 min) looks inside the window
+    monkeypatch.setattr(collector, "window_start", lambda now=None: tonight if now else real(next(clock)))
+    monkeypatch.setattr(collector, "last_collect", lambda: None)
+    monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=lambda s: None))
+    calls = []
+    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or {"message": "Claude stopped: ENOTFOUND"})
+    collector.night()
+    assert len(calls) == 1                             # no LinkedIn run at 07:56
+    assert "night window" in collector.last_collect_summary()["text"]
+
+
 def test_csv_export_and_import(tmp_path):
     pipeline.add_leads([{"post_text": POST}])
     path = pipeline.export_csv(tmp_path / "out.csv")
