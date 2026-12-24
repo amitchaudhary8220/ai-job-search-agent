@@ -115,19 +115,32 @@ def yc_detail(post: dict) -> None:
 
 # ---------- Wellfound: public role pages (no description there; applying needs your login, done by you) ----------
 
-WELLFOUND_ROLES = ("backend-engineer", "full-stack-engineer", "software-engineer")
+WELLFOUND_ROLES = ("backend-engineer", "full-stack-engineer", "software-engineer", "python-developer", "node-js-developer")
+
+
+def _wellfound_urls(slug: str):
+    """India list, page 1 to BOARDS_PAGES (page 1 alone held only a third of the matching jobs on 24 Dec), then the
+    remote list's first page (mostly US-only, which the location filter drops)."""
+    for page in range(1, settings.boards_pages + 1):
+        yield f"https://wellfound.com/role/l/{slug}/india" + (f"?page={page}" if page > 1 else "")
+    yield f"https://wellfound.com/role/r/{slug}"
 
 
 def wellfound() -> list[dict]:
     posts, seen = [], set()
     for slug in WELLFOUND_ROLES:
-        for url in (f"https://wellfound.com/role/l/{slug}/india", f"https://wellfound.com/role/r/{slug}"):
+        last_page = None
+        for url in _wellfound_urls(slug):
+            if last_page == "empty" and "/role/l/" in url:
+                continue  # the list ran out: skip its later pages
             page = _get(url)
             m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
             if not m:
+                last_page = "empty"
                 _pause()
                 continue
             state = json.loads(m.group(1))["props"]["pageProps"].get("apolloState", {}).get("data", {})
+            last_page = "empty" if not any(v.get("__typename") == "StartupResult" for v in state.values()) else "ok"
             for company in (v for v in state.values() if v.get("__typename") == "StartupResult"):
                 for ref in company.get("highlightedJobListings") or []:
                     j = state.get(ref.get("__ref"), {})

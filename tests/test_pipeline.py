@@ -664,3 +664,24 @@ def test_nothing_new_says_why():
     from outreach import boards
     r = {"found": 25, "seen": 24, "new": 1, "later": 0, "added": 0, "duplicates": 1, "rejected": 0}
     assert boards._site_text("wellfound", r) == "Wellfound: nothing new (25 matching: 24 seen before, 1 the same job as one you have)"
+
+
+def test_wellfound_reads_more_pages_until_a_list_runs_out(monkeypatch):
+    import json as jsonmod
+    from outreach import boards
+    monkeypatch.setattr(settings, "boards_pause_seconds", 0)
+    monkeypatch.setattr(settings, "boards_pages", 3)
+    monkeypatch.setattr(boards, "WELLFOUND_ROLES", ("backend-engineer",))
+    monkeypatch.setattr(boards.time, "time", lambda: 0)
+
+    def page(job_id):
+        state = {"S:1": {"__typename": "StartupResult", "name": f"Co{job_id}", "highlightedJobListings": [{"__ref": "J"}]},
+                 "J": {"id": job_id, "slug": "be", "title": "Backend Engineer", "locationNames": ["Noida"], "remote": False,
+                       "acceptedRemoteLocationNames": [], "liveStartAt": 0}}
+        return '<script id="__NEXT_DATA__">' + jsonmod.dumps({"props": {"pageProps": {"apolloState": {"data": state}}}}) + "</script>"
+    empty = '<script id="__NEXT_DATA__">{"props": {"pageProps": {"apolloState": {"data": {}}}}}</script>'
+    asked = []
+    pages = {"/india?page=2": page("2"), "/india?page=3": empty, "/role/r/": empty}
+    monkeypatch.setattr(boards, "_get", lambda url: asked.append(url) or next((v for k, v in pages.items() if k in url), page("1")))
+    assert [p["company"] for p in boards.wellfound()] == ["Co1", "Co2"]      # page 2 found a job page 1 did not
+    assert any("page=3" in u for u in asked) and any("/role/r/" in u for u in asked)
