@@ -10,7 +10,7 @@ Claude does the reading and writing on your Claude subscription; you approve bef
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
 morning  you         open http://job-outreach.localhost, edit / approve / skip (2 minutes)
-09:00  send job      sends what you approved: Gmail, resume attached, 15 a day max
+09:00  send job      sends what you approved: Gmail, resume attached, 300 a day max (Gmail allows about 500)
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
 ```
 

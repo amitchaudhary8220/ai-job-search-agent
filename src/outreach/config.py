@@ -81,7 +81,7 @@ class Settings:
 
     # Safety rails
     dry_run: bool = field(default_factory=lambda: _flag("DRY_RUN", True))           # true = write .eml files, send nothing
-    daily_limit: int = field(default_factory=lambda: _int("DAILY_LIMIT", 15))       # emails per day, first + follow-ups
+    daily_limit: int = field(default_factory=lambda: _int("DAILY_LIMIT", 300))      # emails per day, first + follow-ups; 0 = no cap
     send_gap_seconds: int = field(default_factory=lambda: _int("SEND_GAP_SECONDS", 20))
     followup_days: int = field(default_factory=lambda: _int("FOLLOWUP_DAYS", 5))
     same_hr_cooldown_days: int = field(default_factory=lambda: _int("SAME_HR_COOLDOWN_DAYS", 30))

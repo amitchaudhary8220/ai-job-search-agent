@@ -254,7 +254,7 @@ function renderHeader(s) {
     ["approved", c.approved || 0, s.schedule.send ? `approved, out at ${s.schedule.send}` : "approved"],
     ["history", c.history || 0, "companies emailed"],
     ["history", c.replied || 0, "replies"],
-    ["history", `${s.sent_today}/${s.daily_limit}`, "sent today"],
+    ["history", s.daily_limit ? `${s.sent_today}/${s.daily_limit}` : `${s.sent_today}`, "sent today"],
   ];
   $("figs").innerHTML = figs.map(([v, n, label], i) =>
     `<button class="fig ${v === view && i < 3 ? "on" : ""}" data-view="${v}"><b>${esc(n)}</b><span>${esc(label)}</span></button>`).join("");
@@ -271,7 +271,7 @@ function renderHeader(s) {
   const lc = s.last_collect;
   $("lastCollect").innerHTML = lc ? `Last LinkedIn collect ${esc(when(lc.at))}: <span style="color:${lc.ok ? "inherit" : "var(--bad)"}">${esc(lc.text)}</span>`
                                   : "No LinkedIn collect yet.";
-  $("limits").textContent = `At most ${s.daily_limit} emails a day; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
+  $("limits").textContent = `${s.daily_limit ? `At most ${s.daily_limit} emails a day` : "No daily cap of your own (Gmail allows about 500 a day)"}; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
 }
 
 function renderTools(s) {

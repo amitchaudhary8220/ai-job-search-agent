@@ -206,6 +206,10 @@ APPROVED_SQL = """
     ORDER BY e.kind DESC, l.fit_score DESC, e.id"""  # follow-ups first, then the best matches
 
 
+# Gmail refusing because its own daily sending limit is used up (SMTP 550 5.4.5)
+GMAIL_QUOTA = re.compile(r"5\.4\.5|daily (user )?sending (quota|limit)|sending limit exceeded", re.I)
+
+
 class AlreadyApplied(ValueError):
     """The same company + role was emailed recently (another recruiter, or the post came back)."""
 
@@ -214,7 +218,8 @@ def send_plan() -> dict:
     """How many would go out right now, and if none, why."""
     with db.connect() as con:
         approved = len(con.execute(APPROVED_SQL).fetchall())
-        room = max(0, settings.daily_limit - db.sent_today(con))
+        # DAILY_LIMIT=0: no cap of the app's own; Gmail's (about 500 a day) still applies
+        room = max(0, settings.daily_limit - db.sent_today(con)) if settings.daily_limit else approved
         has_resume = bool(db.resume_for(con, None))
     count = approved if settings.dry_run else min(approved, room)
     why = ("a send is already running" if SEND_STATE["running"] else
@@ -276,8 +281,8 @@ def _send_approved() -> dict:
                             claimed = con.execute("""UPDATE emails SET status = 'sending', sent_at = ?
                                 WHERE id = ? AND status = 'approved'
                                 AND (SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND sent_at LIKE ?) < ?""",
-                                (db.now(), e["id"], datetime.now().date().isoformat() + "%", settings.daily_limit)).rowcount
-                            full = not claimed and db.sent_today(con) >= settings.daily_limit
+                                (db.now(), e["id"], datetime.now().date().isoformat() + "%", settings.daily_limit or 10**9)).rowcount
+                            full = bool(settings.daily_limit) and not claimed and db.sent_today(con) >= settings.daily_limit
                         if full:
                             out["message"] = f"daily limit of {settings.daily_limit} reached: the rest go out tomorrow"
                             break
@@ -293,6 +298,11 @@ def _send_approved() -> dict:
                     skip_lead(e["lead_id"], str(ex))
                     out.setdefault("skipped", []).append({"to": who, "why": str(ex)})
                 except Exception as ex:  # noqa: BLE001  mark it failed, keep going with the rest
+                    if GMAIL_QUOTA.search(str(ex)):  # Gmail's own limit: stop, keep this one and the rest approved
+                        with db.connect() as con:
+                            con.execute("UPDATE emails SET status = 'approved', sent_at = NULL WHERE id = ?", (e["id"],))
+                        out["message"] = "Gmail's own daily sending limit reached: the rest stay approved for the next send"
+                        break
                     with db.connect() as con:
                         con.execute("UPDATE emails SET status = 'failed', error = ? WHERE id = ?", (str(ex)[:300], e["id"]))
                     out["failed"].append({"to": who, "error": str(ex)[:300]})

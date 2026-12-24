@@ -3,6 +3,7 @@
 Run:  uv run pytest -q
 """
 
+import smtplib
 import socket
 from email import message_from_bytes, policy
 
@@ -460,6 +461,30 @@ def test_two_sends_at_once_keep_the_daily_limit(smtp, monkeypatch):
     assert plan_room == 1
     real_plan = pipeline.send_plan
     monkeypatch.setattr(pipeline, "send_plan", lambda: {**real_plan(), "count": 2})  # a send that planned before the other one sent
-    result = pipeline._send_approved()
+    result = pipeline.send_approved()  # the public entry point: it also clears the 'send running' flag
     assert len(smtp.messages) == 1 and len(result["sent"]) == 1
     assert "daily limit of 1 reached" in result["message"]
+
+
+def test_no_daily_cap_and_gmail_quota_stops_cleanly(smtp, monkeypatch):
+    """DAILY_LIMIT=0: send every approved email. If Gmail says its own limit is used up, stop and keep the rest approved."""
+    monkeypatch.setattr(settings, "daily_limit", 0)
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    pipeline.draft_all_new()
+    pipeline.approve_all_drafts()
+    assert pipeline.send_plan()["count"] == 2
+    real_build = pipeline.mailer.build_message
+    calls = []
+
+    def quota_on_second(*a, **k):
+        calls.append(1)
+        if len(calls) == 2:
+            raise smtplib.SMTPDataError(550, b"5.4.5 Daily user sending limit exceeded.")
+        return real_build(*a, **k)
+    monkeypatch.setattr(pipeline.mailer, "build_message", quota_on_second)
+    result = pipeline.send_approved()
+    assert len(result["sent"]) == 1 and result["failed"] == [] and "Gmail's own daily" in result["message"]
+    with db.connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM emails WHERE status = 'approved'").fetchone()[0] == 1
+    monkeypatch.setattr(pipeline.mailer, "build_message", real_build)
+    assert len(pipeline.send_approved()["sent"]) == 1                  # the next send picks it up
