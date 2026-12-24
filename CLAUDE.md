@@ -9,7 +9,8 @@ The user's job-application mailer. It can send real email as the user, so:
   (FRIENDLY_PORT=0, or the scratch app may take port 80 and job-outreach.localhost would show the scratch data).
   `data/outreach.db` holds the user's real leads.
 - Never ask for or handle the Gmail App Password: the user puts it in `.env` themselves.
-- LinkedIn is read-only and low-volume (it is the user's real account): change `prompts/linkedin_collect.md`
-  or `searches.txt` only with care, and never add liking, commenting, connecting, messaging or Easy Apply.
+- LinkedIn, X and Reddit are read-only and low-volume (the user's real accounts): change `prompts/*_collect.md`
+  or `searches*.txt` only with care, and never add liking, commenting, replying, reposting, voting, following,
+  connecting, messaging or Easy Apply. Job boards (YC, Wellfound): never apply for the user.
 - `profile.md` is the only source of facts for emails: add only what the user has built or confirmed.
 - Tests: `uv run pytest -q` (fake LLM, fake SMTP).
