@@ -162,7 +162,10 @@ def test_signature_added_once():
 
 
 def test_subject_and_template_match_your_own_emails():
-    assert llm.subject_for({"role": "SDE II  - Backend", "company": "Skeps"}) == "Application for SDE II - Backend at Skeps"
+    assert llm.subject_for({"role": "SDE II  - Backend", "company": "Skeps"}) == \
+        "Application: SDE II - Backend | Test Person, 3+ yrs Backend & GenAI"
+    assert llm.subject_for({"role": "Full Stack Developer (React.js, Redux, Node.js, MongoDB)"}).startswith(
+        "Application: Full Stack Developer | ")
     template = llm.email_template()
     assert template.startswith("Hi <first name>,") and "<!--" not in template
     assert "<ADD-ONS>" in template and "OAuth" not in template

@@ -86,6 +86,8 @@ class Settings:
     followup_days: int = field(default_factory=lambda: _int("FOLLOWUP_DAYS", 5))
     same_hr_cooldown_days: int = field(default_factory=lambda: _int("SAME_HR_COOLDOWN_DAYS", 30))
     # The same company + role (even from another recruiter or a new post link) is applied to once in this many days
+    # Subject: "Application: <role> | <name>, <tagline>"
+    subject_tagline: str = field(default_factory=lambda: _env("SUBJECT_TAGLINE", "3+ yrs Backend & GenAI"))
     same_job_cooldown_days: int = field(default_factory=lambda: _int("SAME_JOB_COOLDOWN_DAYS", 7))
     min_fit_score: int = field(default_factory=lambda: _int("MIN_FIT_SCORE", 6))    # "Draft all" skips weaker matches
     # 0 = off (you approve every email). 9 = drafts for posts scored 9-10 with no red flags are approved automatically.

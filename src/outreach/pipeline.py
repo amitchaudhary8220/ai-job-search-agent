@@ -203,7 +203,7 @@ _send_lock = threading.Lock()
 APPROVED_SQL = """
     SELECT e.*, l.hr_email, l.resume_id, l.company, l.role FROM emails e JOIN leads l ON l.id = e.lead_id
     WHERE e.status = 'approved' AND l.status = 'active'
-    ORDER BY e.kind DESC, l.fit_score DESC, e.id"""  # follow-ups first, then the best matches
+    ORDER BY e.kind DESC, l.fit_score DESC, l.id, e.id"""  # follow-ups first, then the best matches, older lead first
 
 
 # Gmail refusing because its own daily sending limit is used up (SMTP 550 5.4.5)

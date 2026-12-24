@@ -186,7 +186,8 @@ def name_fits_email(name: str | None, email: str | None) -> bool:
 
 # ---------- job 2: write the first email ----------
 
-DRAFT_SYSTEM = """You write the first email from a job seeker to the recruiter who posted a hiring post on LinkedIn.
+DRAFT_SYSTEM = """You write the first email from a job seeker to the recruiter who posted a hiring post.
+Recruiters skim dozens of these a day: the email must be crisp, specific and easy to answer.
 
 The job seeker (the ONLY facts you may use about them):
 {profile}
@@ -202,23 +203,30 @@ The add-on menu (each line: the areas a post must ask for, then the facts to use
 How to fill it:
 - Greeting: "Hi <first name>," when the recruiter's name is known. If it is unknown but the email address
   is plainly one person's first name (upasana@..., rahul.k@...), use that name. Otherwise "Hi,".
-- <role> and <company>: from the post, written naturally (e.g. "SDE II - Backend Developer").
-- <ADD-ONS>: find what the post stresses most, then pick the add-ons whose areas match it: at most 3, best
-  match first, one sentence each, keeping their numbers, in the SDE 2 voice (ownership, design, measurable
-  impact), e.g. "I have also built ..." or "On the GenAI side, I ...". Never pick an add-on the post does not
-  ask for: a plain backend job gets no GenAI add-on, an AI / LLM job gets the GenAI and RAG ones. If the post
-  asks for nothing on the menu, write no add-ons. Never repeat a fact the base already states, and never add claims the menu does not make
-  (led, rebuilt, redesigned, years with a technology). {resume_focus}
-- Keep the base's paragraph breaks: the add-ons and the "why this company" line are their own paragraph, after
-  the paragraph about Jarvis Technology.
-- The "why this company" line uses only what the post says the company or team does; if it says nothing,
-  write a short line about the role instead.
+- First sentence: <role> short and natural (drop long bracketed skill lists). For a recruiter hiring for a
+  client: "for the <role> role for your <what the post says the client does> client", never the raw
+  "(for an unnamed client)" or "at your client". If the job was not found on LinkedIn, write
+  "I came across the <role> opening at <company>." instead.
+- <GENAI LINE>: if the job does not ask for AI / LLM / GenAI work, write exactly "I also build GenAI features
+  with LLM tool calling and RAG." If it does, delete it: the GenAI add-ons say more.
+- <ADD-ONS>: what the post stresses most, matched to the menu: at most 2 add-ons, best match first, ONE short
+  sentence each: what you built and its number. Name a tool only when the post names it (an AI job naming
+  LangChain or RAG keeps those); no bracketed implementation details like "(MongoDB aggregation cursor to
+  Google Cloud Storage)". E.g. "I built ..." or "On the GenAI side, I ...". An AI / LLM job gets the GenAI
+  and RAG ones; a plain backend job gets none of them. If nothing on the menu matches, delete the paragraph.
+  Never repeat a fact the base already states. {resume_focus}
+- <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
+  ", open to <that city>", or ", open to remote" for a remote job; then "." If the profile states a
+  notice period, add " Notice period: <it>." Nothing else.
+- Never write filler: "I'm writing to express my interest", "I would appreciate the opportunity",
+  "particularly interests me", "passionate", "excited", "perfect fit", compliments about the company.
 - Never list basics every backend developer has, even when the post asks for them: OAuth, JWT, REST APIs,
   authentication, API security, Git/GitHub, HTML/CSS, Postman, Agile, clean code, debugging.
-- Never claim a skill, number, title or fact that is not in the profile. If the post asks for something the
-  profile lacks, leave it out.
-- Keep the body short: about 100-170 words. Plain text, no markdown. Do NOT write a sign-off or signature:
-  it is added automatically.
+- Never claim a skill, number, title or fact that is not in the profile or the menu, and never upgrade a
+  fact with a stronger verb (led, rebuilt, redesigned, designed the platform, architected, spearheaded).
+  If the post asks for something the profile lacks, leave it out.
+- 70-110 words: every sentence must earn its place. Plain text, no markdown, short paragraphs as in the base. Do NOT write a sign-off or
+  signature: it is added automatically.
 
 Return JSON: {{"body": "..."}}"""
 
@@ -242,10 +250,12 @@ def email_addons() -> str:
 
 
 def subject_for(lead: dict) -> str:
-    """Always "Application for <role> at <company>": the same shape as the emails you send by hand."""
-    role = " ".join((lead.get("role") or "the open role").split())
-    company = " ".join((lead.get("company") or "your company").split())
-    return f"Application for {role} at {company}"[:150]
+    """"Application: <role> | <name>, <tagline>": recruiters filter by role, name and experience at a glance."""
+    role = " ".join((lead.get("role") or "Backend Engineer").split())
+    if len(role) > 45:  # "Full Stack Developer (React.js, Redux, Node.js)" -> "Full Stack Developer"
+        role = re.sub(r"\s*\([^)]*\)", "", role).strip() or role
+    tagline = f", {settings.subject_tagline}" if settings.subject_tagline else ""
+    return f"Application: {role[:60]} | {settings.sender_name}{tagline}"[:150]
 
 
 def signature() -> str:
@@ -275,6 +285,7 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
         f"Recruiter's name: {lead.get('hr_name') or 'unknown'}",
         f"Location: {lead.get('location') or 'not given'}",
         f"Experience asked: {lead.get('experience') or 'not given'}",
+        f"Found on: {'LinkedIn' if (lead.get('source') or 'linkedin') == 'linkedin' else lead.get('source')}",
         "", "The post:", lead.get("post_text") or "(no post text)",
     ])
     body = ask_json(system, user, EmailBody, temperature=0.4).body
@@ -288,5 +299,5 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
     from datetime import date
     sent_on = date.fromisoformat(sent_on).strftime("%-d %b")
     return (f"{greeting}\n\nFollowing up on my email from {sent_on} about the {lead.get('role') or 'open'} role"
-            f" at {lead.get('company') or 'your company'}. I'm still very interested and happy to share anything"
-            f" else you need.\n\nMy resume is attached again for convenience.\n\n{signature()}")
+            f" at {lead.get('company') or 'your company'}. I'm still keen on it, and my resume is attached again."
+            f"\n\nWould a quick call this week work?\n\n{signature()}")
