@@ -6,7 +6,7 @@ Rules:
 - Work only in a tab group of your own: call tabs_context_mcp with createIfEmpty: true and use that tab. Never touch the person's other tabs.
 - Read only. Never click Like, Reply, Repost, Quote, Bookmark, Share, Follow, Subscribe or Message. Never type anything into X: the search links below are complete. Do not open people's profiles.
 - Go at a human pace. For each search: open the page once and wait a few seconds, then scroll down to load more posts, waiting 2-3 seconds after each scroll. Scroll at most 5 times per search, and stop early once that search has shown {{MAX_POSTS}} posts or no more results load.
-- Read the posts with get_page_text after scrolling. A post's link is the href of its time stamp ("/<handle>/status/<id>"): get it with find or read_page, never by clicking.
+- Read the posts with read_page on the search timeline (use find to get the ref of "Timeline: Search timeline", then read_page with that ref_id and a max_chars of 60000). Do not use get_page_text on X: it returns only the first post. Each article in the timeline holds one post's text and its time stamp link, href "/<handle>/status/<id>". If a post is cut off with "Show more", the visible part is enough unless the email would be in the hidden part: then open the post's link, read it, and go back.
 - If X shows a login page, a captcha, "Something went wrong", a rate-limit message or an account warning, stop at once and answer only {"error": "<what you saw>"}.
 
 Open each of these searches in turn (they are already sorted newest first and limited to the time range):

@@ -500,8 +500,6 @@ SOURCES_INFO = [
      "email", "Recruiters' posts with an HR email in the text: emailed from your Gmail. Read in your Brave at night."),
     ("x", "X (Twitter) hiring posts", "https://x.com/search?q=hiring%20node.js%20resume%20india&f=live",
      "email", "Recruiters' posts with an HR email: read in your Brave at night with your X login, read-only."),
-    ("reddit", "Reddit hiring posts", "https://www.reddit.com/r/developersIndia/search/?q=hiring&restrict_sr=1&sort=new",
-     "email", "r/developersIndia and others, with your Reddit login, read-only. Only posts that give an email."),
     ("hn", "Hacker News: Who is hiring?", "https://news.ycombinator.com/submitted?id=whoishiring",
      "email", "A monthly thread of startup jobs; many posts give an email. Remote and India only."),
     ("wellfound", "Wellfound", "https://wellfound.com/role/l/backend-engineer/india",
@@ -511,6 +509,8 @@ SOURCES_INFO = [
 ]
 # Looked at, not added: shown on the page so you know why
 SOURCES_LATER = [
+    ("Reddit", "The Claude browser extension is not allowed to open reddit.com (tried 24 Dec), and Reddit's own "
+               "API needs an app you register; few hiring posts there give an email anyway."),
     ("Cutshort, Instahyre", "Indian startup jobs, but behind a login and applied to on the site."),
     ("Remotive, We Work Remotely, RemoteOK", "Remote jobs, but nearly all limited to the US or Europe."),
     ("Naukri", "Automating it breaks its terms and risks your account; posts rarely show an email."),

@@ -1,12 +1,13 @@
 # 05 · Job Outreach
 
-Hiring posts (LinkedIn, X, Reddit, plus YC, Wellfound and Hacker News) → a personalized email to the HR who posted
+Hiring posts (LinkedIn and X, plus YC, Wellfound and Hacker News) → a personalized email to the HR who posted
 it → sent from your Gmail with the right resume.
 Claude does the reading and writing on your Claude subscription; you approve before anything is sent.
 
 ```
-01:00  night job     Claude (claude CLI + your Brave extension) searches LinkedIn, then X, then Reddit, read-only
-                     (one run per site, with your logins; searches in searches.txt, searches_x.txt, searches_reddit.txt)
+01:00  night job     Claude (claude CLI + your Brave extension) searches LinkedIn, then X, read-only
+                     (one run per site, with your logins; searches in searches.txt and searches_x.txt.
+                      Reddit is written too but off: the Claude browser extension refuses reddit.com)
                      -> keeps posts with an HR email -> the app scores each one against profile.md,
                         drops duplicates and scams, picks a resume, and writes the email
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
@@ -85,7 +86,7 @@ job-outreach status     page up?  nightly jobs on?  leads in each tab
 job-outreach logs       follow the page's log
 job-outreach schedule on|off|status
 job-outreach boards                 read YC, Wellfound and Hacker News now
-job-outreach collect --sites x,reddit           read only some of the logged-in sites
+job-outreach collect --sites x                  read only some of the logged-in sites
 job-outreach collect --range 24h     anything else goes to outreach-cli
 ```
 
