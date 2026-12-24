@@ -32,6 +32,42 @@ async def lifespan(_app):
 
 app = FastAPI(title="Job Outreach", lifespan=lifespan)
 
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+LOCAL_NAMES = {"127.0.0.1", "localhost", "job-outreach.localhost", "::1"}
+
+
+def from_this_mac(scope: dict) -> bool:
+    """True only for a browser on this Mac that asked for one of the app's own names."""
+    client = scope.get("client")
+    host = dict(scope.get("headers") or []).get(b"host", b"").decode("latin-1").lower()
+    name = host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0]
+    return bool(client) and client[0] in LOCAL_CLIENTS and name in LOCAL_NAMES
+
+
+class LocalOnly:
+    """The page approves and sends email as you, so it answers only this Mac.
+    Port 80 must listen on every network (macOS gives port 80 to a normal user only on 0.0.0.0), so:
+    - another device (same Wi-Fi) is refused, judged by the connection's real address;
+    - a Host that is not one of the app's names is refused, so a website cannot point its own
+      domain at 127.0.0.1 (DNS rebinding) and drive this page through your browser."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket") and not from_this_mac(scope):
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await send({"type": "http.response.start", "status": 403,
+                        "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+            await send({"type": "http.response.body", "body": b"Forbidden: this page only answers the Mac that runs it\n"})
+            return
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(LocalOnly)
+
 
 # Errors from pipeline.py become proper HTTP errors (like an Express error middleware).
 @app.exception_handler(LookupError)
@@ -269,6 +305,23 @@ def resume_file(resume_id: int):
     return FileResponse(row["path"], media_type="application/pdf")
 
 
+def _listen(host: str, port: int):
+    import socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, port))
+    return sock
+
+
 def main():
     import uvicorn
-    uvicorn.run("outreach.app:app", host="127.0.0.1", port=int(os.getenv("PORT", "8765")))
+    port = int(os.getenv("PORT", "8765"))
+    sockets = [_listen("127.0.0.1", port)]
+    if friendly := settings.friendly_port:
+        try:  # all networks, as macOS requires for port 80 without sudo: LocalOnly turns other devices away
+            sockets.append(_listen("0.0.0.0", friendly))
+            print(f"Open http://job-outreach.localhost{'' if friendly == 80 else f':{friendly}'}", flush=True)
+        except OSError as e:
+            print(f"Port {friendly} is not free ({e}): open http://job-outreach.localhost:{port}", flush=True)
+    # proxy_headers=False: an X-Forwarded-For header must not be able to pass for this Mac
+    uvicorn.Server(uvicorn.Config(app, proxy_headers=False)).run(sockets=sockets)

@@ -272,7 +272,7 @@ def test_collector_reads_claudes_answer():
 
 def test_api_paste_and_list():
     from outreach.app import app
-    with TestClient(app) as http:
+    with TestClient(app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000)) as http:
         assert http.post("/api/leads/paste", json={"text": POST}).json()["added"][0]["company"] == "Acme Labs"
         lead = http.get("/api/leads?view=review").json()[0]
         assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
@@ -407,3 +407,17 @@ def test_mongo_sync_copies_rows_without_files(monkeypatch):
     resume_doc = written["resumes"][0]._doc["$set"]
     assert "path" not in resume_doc and resume_doc["label"] == "Main"   # the PDF location never goes up
     assert written["leads"][0]._filter == {"_id": 1}
+
+
+def test_page_answers_only_this_mac():
+    """Port 80 listens on every network: other devices and foreign Host names must get 403."""
+    from outreach.app import app
+    cases = [("127.0.0.1", "http://job-outreach.localhost", 200), ("127.0.0.1", "http://127.0.0.1:8765", 200),
+             ("::1", "http://localhost:8765", 200),
+             ("192.168.1.23", "http://job-outreach.localhost", 403),      # a phone on the same Wi-Fi
+             ("127.0.0.1", "http://evil.example", 403)]                     # DNS rebinding from a website
+    for client, base, status in cases:
+        with TestClient(app, base_url=base, client=(client, 50000)) as http:
+            assert http.get("/api/state").status_code == status, (client, base)
+    with TestClient(app, base_url="http://job-outreach.localhost", client=("192.168.1.23", 50000)) as http:
+        assert http.post("/api/send", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403

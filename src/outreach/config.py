@@ -72,6 +72,8 @@ class Settings:
     night_attempts: int = field(default_factory=lambda: _int("NIGHT_ATTEMPTS", 3))
     # If your Claude usage limit is used up when the night job runs, it waits until this time and tries once more.
     night_limit_retry_at: str = field(default_factory=lambda: _env("NIGHT_LIMIT_RETRY_AT", "03:00"))
+    # Port 80 too, so the page opens as http://job-outreach.localhost with no port to remember. 0 = off.
+    friendly_port: int = field(default_factory=lambda: _int("FRIENDLY_PORT", 80))
 
     # MongoDB Atlas: a cloud copy of leads / emails / resume list (the PDFs stay on the Mac). Empty = off.
     mongodb_uri: str = field(default_factory=lambda: _env("MONGODB_URI"))

@@ -9,7 +9,7 @@ Claude does the reading and writing on your Claude subscription; you approve bef
                         drops duplicates and scams, picks a resume, and writes the email
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
-morning  you         open http://job-outreach.localhost:8765, edit / approve / skip (2 minutes)
+morning  you         open http://job-outreach.localhost, edit / approve / skip (2 minutes)
 10:30  send job      sends what you approved: Gmail, resume attached, 15 a day max
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
 ```
@@ -77,8 +77,9 @@ job-outreach schedule on|off|status
 job-outreach collect --range 24h     anything else goes to outreach-cli
 ```
 
-In the browser, type `job-outreach.localhost:8765` once; after that, typing `job-outreach` autocompletes it.
-(Any `*.localhost` name points at this Mac. Dropping the `:8765` would need port 80, which needs sudo.)
+In the browser, type `job-outreach.localhost` once; after that, typing `job-outreach` autocompletes it.
+(Any `*.localhost` name points at this Mac. The page also listens on port 80 for this, on every network, as macOS
+requires without sudo; it refuses every request that is not from this Mac or not for its own names. FRIENDLY_PORT=0 turns it off.)
 
 The page runs under launchd (`data/local.job-outreach.app.plist`, log `data/logs/app.log`): closing the terminal
 does not stop it, and launchd restarts it if it crashes. It does not start by itself after a Mac restart.
