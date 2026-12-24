@@ -6,7 +6,7 @@
 #                                (it keeps running after you close the terminal, until stop or a restart of the Mac)
 #   job-outreach stop            stop the page (the 01:00 and 10:30 jobs keep running on their own)
 #   job-outreach restart         stop + start, e.g. after changing .env
-#   job-outreach open            open the page in the browser
+#   job-outreach open            open the page in the browser (or type job-outreach.localhost:8765 in Brave)
 #   job-outreach status          is the page up, are the nightly jobs on, how many leads in each tab
 #   job-outreach logs            follow the page's log (Ctrl+C stops following, not the app)
 #   job-outreach schedule on|off|status    the nightly jobs: 01:00 read LinkedIn + write emails, 10:30 send
@@ -18,13 +18,16 @@ PLIST="$DIR/data/$LABEL.plist"   # kept out of ~/Library/LaunchAgents, so it doe
 LOG="$DIR/data/logs/app.log"
 env_value() { grep -E "^$1=" "$DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true; }
 PORT="$(env_value PORT)"; PORT="${PORT:-8765}"
-URL="http://127.0.0.1:$PORT"
+URL="http://127.0.0.1:$PORT"                  # what this script checks
+PAGE="http://job-outreach.localhost:$PORT"    # what you type: browsers send any *.localhost name to this Mac
 UV="$(command -v uv || echo /opt/homebrew/bin/uv)"
 CLAUDE_BIN="$(env_value CLAUDE_BIN)"; CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || true)}"
 # launchd starts programs with an almost empty PATH: the page needs uv, and claude (+ node) to write emails
 JOB_PATH="${CLAUDE_BIN:+$(dirname "$CLAUDE_BIN"):}$(dirname "$UV"):/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 unset VIRTUAL_ENV  # another project's venv in this terminal must not confuse uv
 
+show()     {  # Brave holds your LinkedIn login and the Claude extension; else the default browser
+  if [ -d "/Applications/Brave Browser.app" ]; then open -a "Brave Browser" "$PAGE"; else open "$PAGE"; fi; }
 page_up()  { curl -fs -o /dev/null --max-time 2 "$URL/api/state"; }
 ours_on()  { launchctl print "gui/$UID/$LABEL" >/dev/null 2>&1; }
 
@@ -57,7 +60,7 @@ EOF
 
 start() {
   if page_up; then
-    echo "Already running: $URL"
+    echo "Already running: $PAGE"
   else
     if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
       echo "Port $PORT is taken by another program:"; lsof -nP -iTCP:"$PORT" -sTCP:LISTEN; exit 1
@@ -69,11 +72,11 @@ start() {
     for _ in $(seq 1 60); do page_up && break; printf "."; sleep 0.5; done
     echo
     if ! page_up; then echo "The page did not come up. Last lines of $LOG:"; tail -n 20 "$LOG"; exit 1; fi
-    echo "Running: $URL   (job-outreach stop to stop it)"
+    echo "Running: $PAGE   (job-outreach stop to stop it)"
   fi
   local sched; sched="$("$DIR/scripts/schedule.sh" status 2>/dev/null || true)"
   [[ $sched == *"night: scheduled"* ]] || echo "Note: the nightly jobs are off. Turn them on with: job-outreach schedule on"
-  open "$URL"
+  show
 }
 
 stop() {
@@ -92,10 +95,10 @@ case "${1:-start}" in
   start)    start ;;
   stop)     stop ;;
   restart)  stop >/dev/null; start ;;
-  open)     page_up && open "$URL" || { echo "Not running. Start it: job-outreach start"; exit 1; } ;;
+  open)     page_up && show || { echo "Not running. Start it: job-outreach start"; exit 1; } ;;
   logs)     touch "$LOG"; tail -n 40 -f "$LOG" ;;
   status)
-    if page_up; then echo "Page: running at $URL"; else echo "Page: stopped (job-outreach start)"; fi
+    if page_up; then echo "Page: running at $PAGE"; else echo "Page: stopped (job-outreach start)"; fi
     "$DIR/scripts/schedule.sh" status
     echo; "$UV" run --project "$DIR" outreach-cli status ;;
   schedule)

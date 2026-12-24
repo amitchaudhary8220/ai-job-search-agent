@@ -9,7 +9,7 @@ Claude does the reading and writing on your Claude subscription; you approve bef
                         drops duplicates and scams, picks a resume, and writes the email
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
-morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minutes)
+morning  you         open http://job-outreach.localhost:8765, edit / approve / skip (2 minutes)
 10:30  send job      sends what you approved: Gmail, resume attached, 15 a day max
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
 ```
@@ -20,7 +20,7 @@ morning  you         open http://127.0.0.1:8765, edit / approve / skip (2 minute
 2. **Gmail App Password**: Google Account → Security → 2-Step Verification → App passwords → create one,
    paste it as `GMAIL_APP_PASSWORD` in `.env`. Never your real Google password.
 3. Check `profile.md`: it is the **only** source of facts for your emails. Add your notice period.
-4. `make run`, open http://127.0.0.1:8765, and under **Resumes** add your other versions (GenAI, Backend,
+4. `make run`, open http://job-outreach.localhost:8765, and under **Resumes** add your other versions (GenAI, Backend,
    Full-stack...) with a "use for" line each.
 5. Try it in dry run (`DRY_RUN=true`, the default): emails are written to `data/outbox/*.eml` (double-click to
    open in Mail) and nothing is sent. When the drafts look right, set `DRY_RUN=false` and restart.
@@ -76,6 +76,9 @@ job-outreach logs       follow the page's log
 job-outreach schedule on|off|status
 job-outreach collect --range 24h     anything else goes to outreach-cli
 ```
+
+In the browser, type `job-outreach.localhost:8765` once; after that, typing `job-outreach` autocompletes it.
+(Any `*.localhost` name points at this Mac. Dropping the `:8765` would need port 80, which needs sudo.)
 
 The page runs under launchd (`data/local.job-outreach.app.plist`, log `data/logs/app.log`): closing the terminal
 does not stop it, and launchd restarts it if it crashes. It does not start by itself after a Mac restart.
