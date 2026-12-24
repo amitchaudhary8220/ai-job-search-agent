@@ -32,11 +32,17 @@ def _clean(value):
     return (value.strip() or None) if isinstance(value, str) else value
 
 
+# Query parameters that say WHICH post it is (Hacker News ?id=, job ids); every other one is tracking
+URL_ID_PARAMS = {"id", "currentjobid", "jobid", "gh_jid"}
+
+
 def clean_url(url: str | None) -> str | None:
-    """Same post = same URL: drop ?tracking=... and the trailing slash."""
+    """Same post = same URL: drop ?tracking=..., #... and the trailing slash, keep ?id= and job ids."""
     if not url:
         return None
-    return url.strip().split("?")[0].split("#")[0].rstrip("/") or None
+    base, _, query = url.strip().split("#")[0].partition("?")
+    keep = "&".join(kv for kv in query.split("&") if kv.split("=")[0].lower() in URL_ID_PARAMS and "=" in kv)
+    return (base.rstrip("/") + ("?" + keep if keep else "")) or None
 
 
 def _brief(lead) -> dict:
@@ -91,16 +97,17 @@ def add_leads(items: list[dict], source: str = "manual") -> dict:
             lead["hr_email"] = None
         if lead["hr_name"] and not llm.name_fits_email(lead["hr_name"], lead["hr_email"]):
             lead["hr_name"] = None  # the email goes to someone else: greet with "Hi,"
-        if not lead["hr_email"] and lead.get("apply_url"):  # a job board post: you apply on the site
-            lead["hr_email"] = ""
-            if lead.get("status") != "skipped":
-                fit = lead.get("fit_score")
-                lead["status"] = "apply" if fit is None or fit >= settings.min_fit_score else "skipped"
-                if lead["status"] == "skipped":
-                    lead["note"] = f"fit {fit} is under {settings.min_fit_score}: {lead.get('fit_reason') or ''}".strip(": ")
-        elif not lead["hr_email"]:
+        if not lead["hr_email"] and not lead.get("apply_url"):
             report["rejected"].append({**_brief(lead), "reason": "no HR email in the post text"})
             continue
+        if not lead["hr_email"]:  # a job board post: you apply on the site
+            lead["hr_email"] = ""
+            if lead.get("status") != "skipped":
+                lead["status"] = "apply"
+        fit = lead.get("fit_score")
+        if lead.get("status") != "skipped" and fit is not None and fit < settings.min_fit_score:
+            lead["status"] = "skipped"  # not a match: Skipped with the reason (Restore brings it back)
+            lead["note"] = f"fit {fit} is under {settings.min_fit_score}: {lead.get('fit_reason') or ''}".strip(": ")
         with db.connect() as con:  # check again: the LLM may have found the email, or the batch repeats a post
             dup = db.find_duplicate(con, lead["post_url"], lead["hr_email"], lead["company"], lead["role"])
             if dup:

@@ -189,7 +189,9 @@ def hn() -> list[dict]:
         header = text.splitlines()[0] if text else ""
         if not role_ok(text[:800], strict=False) or not location_ok(header.replace(" | ", " / ").replace(",", " /")):
             continue
-        link = next(iter(URL_RE.findall(text)), None)
+        # the link's href, not its text: HN shortens long link text to "https://site/pa..."
+        hrefs = [html.unescape(h) for h in re.findall(r'href="([^"]+)"', c["text"]) if not h.startswith("mailto:")]
+        link = next(iter(hrefs or URL_RE.findall(text)), None)
         posts.append({
             "company": header.split("|")[0].strip()[:80] or None, "post_url": f"https://news.ycombinator.com/item?id={c['id']}",
             "apply_url": link, "posted": datetime.fromtimestamp(c["created_at_i"], timezone.utc).strftime("%d %b"),

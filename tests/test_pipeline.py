@@ -527,7 +527,8 @@ def test_boards_read_yc_wellfound_and_hn(monkeypatch):
     wf_page = '<script id="__NEXT_DATA__">' + jsonmod.dumps({"props": {"pageProps": {"apolloState": {"data": wf_state}}}}) + "</script>"
     hn_story = {"hits": [{"title": "Ask HN: Who is hiring? (December 2026)", "objectID": "900"}]}
     hn_thread = {"children": [
-        {"id": 901, "created_at_i": 4102444800, "text": "Acme | Backend Engineer (Node.js) | REMOTE<p>Email jobs [at] acme [dot] io"},
+        {"id": 901, "created_at_i": 4102444800, "text": "Acme | Backend Engineer (Node.js) | REMOTE<p>Email jobs [at] acme [dot] io"
+         '<p><a href="https:&#x2F;&#x2F;acme.io&#x2F;careers&#x2F;backend-engineer-node" rel="nofollow">https:&#x2F;&#x2F;acme.io&#x2F;careers&#x2F;backe...</a>'},
         {"id": 902, "created_at_i": 4102444800, "text": "Beta | Backend Engineer | REMOTE (US)<p>jobs@beta.io"}]}
     pages = {
         "software-engineer/india": yc_page([job(1, "Founding Backend Engineer", "Bengaluru, KA, IN"),
@@ -546,6 +547,10 @@ def test_boards_read_yc_wellfound_and_hn(monkeypatch):
     monkeypatch.setattr(boards.time, "time", __import__("time").time)
     hn = boards.hn()
     assert len(hn) == 1 and "jobs@acme.io" in hn[0]["post_text"]
+    assert hn[0]["apply_url"] == "https://acme.io/careers/backend-engineer-node"   # the href, not the shortened text
+    # each HN post keeps its own link: ?id= is what tells them apart
+    assert pipeline.clean_url("https://news.ycombinator.com/item?id=901") == "https://news.ycombinator.com/item?id=901"
+    assert pipeline.clean_url("https://www.linkedin.com/posts/x-123/?utm_source=share&rcm=abc") == "https://www.linkedin.com/posts/x-123"
 
 
 def test_apply_on_site_lead_gets_a_note_never_an_email(smtp):
@@ -573,3 +578,21 @@ def test_apply_on_site_lead_gets_a_note_never_an_email(smtp):
     pipeline.restore_lead(lead_id)
     with db.connect() as con:
         assert db.get_lead(con, lead_id)["status"] == "apply"              # back to Apply on site, not the email queue
+
+
+def test_a_weak_match_goes_to_skipped_with_the_reason(monkeypatch):
+    weak = lambda text, resumes, posted=None: llm.PostAnalysis(
+        company="Kaida", role="Sales Manager" if "Sales" in text else "Marketing Lead", hr_name=None, hr_email=None, fit_score=2,
+        fit_reason="a sales role, not engineering", red_flags=[], resume=None)
+    monkeypatch.setattr(llm, "analyze_post", weak)
+    report = pipeline.add_leads([{"post_text": "Kaida | Sales Manager | Remote. Email max@kaida.dev",
+                                  "post_url": "https://news.ycombinator.com/item?id=5"},
+                                 {"post_text": "Kaida | Marketing Lead | Remote. Apply on our site",
+                                  "post_url": "https://news.ycombinator.com/item?id=6", "apply_url": "https://kaida.dev/jobs"},
+                                 {"post_text": "no email and no link", "post_url": "https://news.ycombinator.com/item?id=7"}], "hn")
+    assert len(report["added"]) == 2 and len(report["rejected"]) == 1      # nothing to apply with: not saved
+    with db.connect() as con:
+        rows = con.execute("SELECT status, note FROM leads").fetchall()
+    assert [r["status"] for r in rows] == ["skipped", "skipped"]
+    assert all(r["note"].startswith("fit 2 is under 6: a sales role") for r in rows)
+    assert pipeline.draft_all_new()["drafted"] == 0 and pipeline.list_leads("review") == []
