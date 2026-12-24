@@ -271,7 +271,7 @@ function renderHeader(s) {
   const lc = s.last_collect;
   $("lastCollect").innerHTML = lc ? `Last LinkedIn collect ${esc(when(lc.at))}: <span style="color:${lc.ok ? "inherit" : "var(--bad)"}">${esc(lc.text)}</span>`
                                   : "No LinkedIn collect yet.";
-  $("limits").textContent = `At most ${s.daily_limit} emails a day; an HR address is emailed once per ${s.same_hr_cooldown_days} days.`;
+  $("limits").textContent = `At most ${s.daily_limit} emails a day; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
 }
 
 function renderTools(s) {

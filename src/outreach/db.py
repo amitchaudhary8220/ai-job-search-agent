@@ -7,6 +7,7 @@ Two tables:
 Times are local-time ISO strings ("2026-12-21T10:15:00"), so "sent today" is a simple prefix match.
 """
 
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -157,10 +158,48 @@ def find_duplicate(con, post_url: str | None, hr_email: str | None,
            AND created_at >= ? ORDER BY id DESC LIMIT 1""", (hr_email, cutoff)).fetchone()
     if row or not (company and role):
         return row
-    return con.execute(
+    row = con.execute(
         """SELECT * FROM leads WHERE lower(hr_email) = lower(?) AND lower(trim(company)) = lower(trim(?))
            AND lower(trim(role)) = lower(trim(?)) AND created_at >= ? ORDER BY id DESC LIMIT 1""",
         (hr_email, company, role, cutoff)).fetchone()
+    return row or recent_same_job(con, company, role)
+
+
+LEGAL_WORDS = {"pvt", "private", "ltd", "limited", "inc", "llp", "llc", "corp", "corporation", "co", "the"}
+SYNONYMS = {"sr": "senior", "jr": "junior", "dev": "developer", "engg": "engineer"}
+
+
+def _key(text: str | None, drop: set[str] = frozenset()) -> str:
+    """Spelling-proof form of a company or role: no (brackets), punctuation, spaces, legal suffixes or plural s.
+    'Glow Apps Private Limited (Bharat Jagriti)' and 'Glow Apps' -> 'glowapp';
+    'Full-Stack Developers (React.js)' and 'Full Stack Developer' -> 'fullstackdeveloper'."""
+    text = re.sub(r"\([^)]*\)", " ", (text or "").lower()).replace(".js", "js")
+    words = [SYNONYMS.get(w, w) for w in re.findall(r"[a-z0-9+#]+", text) if w not in drop]
+    return "".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+
+
+def job_key(company: str | None, role: str | None) -> str | None:
+    c, r = _key(company, LEGAL_WORDS), _key(role)
+    return f"{c}|{r}" if c and r else None
+
+
+def recent_same_job(con, company: str | None, role: str | None, exclude_lead: int | None = None,
+                    sent_only: bool = False) -> dict | None:
+    """Another lead for the same company + role inside SAME_JOB_COOLDOWN_DAYS (default 7), whoever posted it.
+    sent_only: only count one whose first email already went out (the last check before sending)."""
+    key = job_key(company, role)
+    if not key:
+        return None
+    cutoff = days_ago(settings.same_job_cooldown_days)
+    rows = con.execute("""
+        SELECT l.id, l.company, l.role, l.status, l.created_at,
+               (SELECT MAX(sent_at) FROM emails WHERE lead_id = l.id AND kind = 'first' AND status = 'sent') AS sent_at
+        FROM leads l WHERE l.id != ? ORDER BY l.id DESC""", (exclude_lead or 0,)).fetchall()
+    for r in rows:
+        when = r["sent_at"] if sent_only else max(r["created_at"], r["sent_at"] or "")
+        if when and when >= cutoff and job_key(r["company"], r["role"]) == key:
+            return dict(r)
+    return None
 
 
 def insert_lead(con, lead: dict) -> int:

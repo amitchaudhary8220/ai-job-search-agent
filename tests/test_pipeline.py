@@ -421,3 +421,30 @@ def test_page_answers_only_this_mac():
             assert http.get("/api/state").status_code == status, (client, base)
     with TestClient(app, base_url="http://job-outreach.localhost", client=("192.168.1.23", 50000)) as http:
         assert http.post("/api/send", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+def test_same_company_and_role_is_applied_to_once_a_week(smtp):
+    """A job comes back from another recruiter, or with a new post link: no second application within 7 days."""
+    same = db.job_key
+    assert same("Glow Apps Private Limited (Bharat Jagriti)", "Backend Developers") == same("Glow Apps", "Backend Developer")
+    assert same("Big Oh Tech", "Full-Stack Developer (React.js, Node.js)") == same("BigOh Tech Pvt. Ltd.", "Fullstack Developer")
+    assert same("Acme Labs", "Sr. Backend Engineer") == same("Acme Labs", "Senior Backend Engineer")
+    assert same("Acme Labs", "Backend Engineer") != same("Acme Labs", "Frontend Engineer")
+    assert same("Acme Labs", "") is None
+
+    pipeline.add_leads([{"post_text": POST}])                                   # Acme Labs - Backend Engineer
+    repost = POST.replace("priya.hr@acmelabs.example", "talent@hirefast.example").replace("Priya", "Neha")
+    report = pipeline.add_leads([{"post_text": repost, "post_url": "https://www.linkedin.com/posts/another-link"}])
+    assert report["added"] == [] and "Acme Labs" in report["duplicates"][0]["same_as"]   # caught when collected
+
+    # The safety net at send time, for a repeat that got in another way (an older lead, a CSV import...)
+    with db.connect() as con:
+        db.insert_lead(con, {"company": "Acme Labs Pvt Ltd", "role": "Backend Engineers", "hr_name": "Neha",
+                             "hr_email": "talent@hirefast.example", "fit_score": 9})
+    result = approve_all_and_send()
+    assert result["sent"] == ["Acme Labs <priya.hr@acmelabs.example>"]
+    assert "already applied: Acme Labs - Backend Engineer" in result["skipped"][0]["why"]
+    assert len(smtp.messages) == 1
+    with db.connect() as con:
+        skipped = con.execute("SELECT status, note FROM leads WHERE hr_email = 'talent@hirefast.example'").fetchone()
+    assert skipped["status"] == "skipped" and "already applied" in skipped["note"]

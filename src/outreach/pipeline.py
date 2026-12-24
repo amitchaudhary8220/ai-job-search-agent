@@ -205,6 +205,10 @@ APPROVED_SQL = """
     ORDER BY e.kind DESC, l.fit_score DESC, e.id"""  # follow-ups first, then the best matches
 
 
+class AlreadyApplied(ValueError):
+    """The same company + role was emailed recently (another recruiter, or the post came back)."""
+
+
 def send_plan() -> dict:
     """How many would go out right now, and if none, why."""
     with db.connect() as con:
@@ -251,6 +255,10 @@ def _send_approved() -> dict:
                             prev = db.last_sent_to(con, e["hr_email"], e["lead_id"])
                             if prev:
                                 raise ValueError(f"already emailed this address on {prev['sent_at'][:10]} ({prev['company']})")
+                            job = db.recent_same_job(con, e["company"], e["role"], e["lead_id"], sent_only=True)
+                            if job:
+                                raise AlreadyApplied(f"already applied: {job['company']} - {job['role']} "
+                                                     f"on {job['sent_at'][:10]} (lead #{job['id']})")
                         else:
                             first = con.execute("""SELECT message_id FROM emails WHERE lead_id = ? AND kind = 'first'
                                                    AND status = 'sent' ORDER BY id LIMIT 1""", (e["lead_id"],)).fetchone()
@@ -273,6 +281,9 @@ def _send_approved() -> dict:
                                            error = NULL WHERE id = ?""", (db.now(), msg["Message-ID"], resume["label"], e["id"]))
                         out["sent"].append(who)
                     SEND_STATE["last"] = f"{'wrote' if settings.dry_run else 'sent'}: {who}"
+                except AlreadyApplied as ex:  # not an error: move it to Skipped with the reason
+                    skip_lead(e["lead_id"], str(ex))
+                    out.setdefault("skipped", []).append({"to": who, "why": str(ex)})
                 except Exception as ex:  # noqa: BLE001  mark it failed, keep going with the rest
                     with db.connect() as con:
                         con.execute("UPDATE emails SET status = 'failed', error = ? WHERE id = ?", (str(ex)[:300], e["id"]))
@@ -454,4 +465,5 @@ def state() -> dict:
             "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
             "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(), "schedule": schedule(),
             "same_hr_cooldown_days": settings.same_hr_cooldown_days,
+            "same_job_cooldown_days": settings.same_job_cooldown_days,
             "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}
