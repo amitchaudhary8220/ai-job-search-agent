@@ -10,7 +10,7 @@ Claude does the reading and writing on your Claude subscription; you approve bef
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
 morning  you         open http://job-outreach.localhost, edit / approve / skip (2 minutes)
-10:30  send job      sends what you approved: Gmail, resume attached, 15 a day max
+09:00  send job      sends what you approved: Gmail, resume attached, 15 a day max
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
 ```
 
@@ -33,14 +33,14 @@ morning  you         open http://job-outreach.localhost, edit / approve / skip (
   It only reads: no likes, comments, connects, messages or Easy Apply. It stops at a captcha or security check.
 - The HR email must appear in the post text: the app checks this in code, it never trusts a guessed address.
 - One email per HR address per 30 days, one follow-up per lead, 15 emails a day, 20-30 s between sends.
-- Each email is claimed in the database before it is sent, so the 10:30 job and the Send button can't
+- Each email is claimed in the database before it is sent, so the 09:00 job and the Send button can't
   both send it.
 - `AUTO_APPROVE_MIN_FIT=0` (default): you approve every email. Set it to 9 to let strong, clean matches go
   out without you, once you trust the drafts.
 
 ## The page
 
-- Tabs: **To review** (drafts), **Approved** (waiting for 10:30), **History**, **Skipped**, **All**. The open tab is
+- Tabs: **To review** (drafts), **Approved** (waiting for 09:00), **History**, **Skipped**, **All**. The open tab is
   in the URL (`/#history`), so a refresh keeps it; with no tab in the URL it opens where the work is.
 - **History** lists every email that really went out (a dry run's .eml files don't count): date, company, role,
   who it went to, first email or follow-up, which resume, and what happened after (waiting with the follow-up
@@ -69,7 +69,7 @@ From any terminal, after `make install-command` once:
 
 ```
 job-outreach            start the page in the background and open it (same as: job-outreach start)
-job-outreach stop       stop the page; the 01:00 and 10:30 jobs stay scheduled
+job-outreach stop       stop the page; the 01:00 and 09:00 jobs stay scheduled
 job-outreach restart    after changing .env
 job-outreach status     page up?  nightly jobs on?  leads in each tab
 job-outreach logs       follow the page's log

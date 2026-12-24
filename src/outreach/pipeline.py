@@ -261,7 +261,7 @@ def _send_approved() -> dict:
                         slug = re.sub(r"[^a-z0-9]+", "-", (e["company"] or "lead").lower()).strip("-")[:30]
                         out["files"].append(str(mailer.write_eml(msg, f"{e['id']}-{slug}")))
                     else:
-                        # Claim it first: if another process (the 10:30 job, or the page) took it, skip it.
+                        # Claim it first: if another process (the 09:00 send job, or the page) took it, skip it.
                         with db.connect() as con:
                             claimed = con.execute("""UPDATE emails SET status = 'sending', sent_at = ?
                                                      WHERE id = ? AND status = 'approved'""", (db.now(), e["id"])).rowcount

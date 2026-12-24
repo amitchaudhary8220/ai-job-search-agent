@@ -215,7 +215,7 @@ def test_daily_limit_and_claimed_emails(smtp, monkeypatch):
     assert len(smtp.messages) == 1
 
     monkeypatch.setattr(settings, "daily_limit", 5)
-    with db.connect() as con:  # pretend another process (the 10:30 job) already claimed it
+    with db.connect() as con:  # pretend another process (the 09:00 send job) already claimed it
         con.execute("UPDATE emails SET status = 'sending', sent_at = ? WHERE status = 'approved'", (db.now(),))
     pipeline.send_approved()
     assert len(smtp.messages) == 1  # nobody gets the same email twice

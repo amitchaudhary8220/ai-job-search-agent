@@ -4,12 +4,12 @@
 #   job-outreach                 same as: job-outreach start
 #   job-outreach start           start the page in the background and open it in the browser
 #                                (it keeps running after you close the terminal, until stop or a restart of the Mac)
-#   job-outreach stop            stop the page (the 01:00 and 10:30 jobs keep running on their own)
+#   job-outreach stop            stop the page (the 01:00 and 09:00 jobs keep running on their own)
 #   job-outreach restart         stop + start, e.g. after changing .env
 #   job-outreach open            open the page in the browser (or type job-outreach.localhost in Brave)
 #   job-outreach status          is the page up, are the nightly jobs on, how many leads in each tab
 #   job-outreach logs            follow the page's log (Ctrl+C stops following, not the app)
-#   job-outreach schedule on|off|status    the nightly jobs: 01:00 read LinkedIn + write emails, 10:30 send
+#   job-outreach schedule on|off|status    the nightly jobs: 01:00 read LinkedIn + write emails, 09:00 send
 #   job-outreach <other>         passed to outreach-cli, e.g.  job-outreach collect --range 24h
 set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -91,7 +91,7 @@ stop() {
   if ours_on; then
     launchctl bootout "gui/$UID/$LABEL" 2>/dev/null || true
     for _ in $(seq 1 40); do page_up || ours_on || break; sleep 0.25; done  # bootout returns before launchd lets go
-    echo "Stopped. The 01:00 and 10:30 jobs stay scheduled (job-outreach schedule off stops them)."
+    echo "Stopped. The 01:00 and 09:00 jobs stay scheduled (job-outreach schedule off stops them)."
   elif page_up; then
     echo "The page on $URL was started some other way (make run in a terminal?). Stop it there with Ctrl+C."
   else

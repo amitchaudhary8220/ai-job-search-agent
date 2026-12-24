@@ -38,7 +38,7 @@ export: ## Write every lead to data/leads.csv
 status: ## How many leads in each tab
 	uv run outreach-cli status
 
-schedule: ## Every day: night job at 01:00, send at 10:30 (NIGHT_AT=.. SEND_AT=.. to change)
+schedule: ## Every day: night job at 01:00, send at 09:00 (NIGHT_AT=.. SEND_AT=.. to change)
 	scripts/schedule.sh install
 
 unschedule: ## Stop the daily jobs

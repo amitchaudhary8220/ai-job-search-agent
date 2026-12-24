@@ -2,7 +2,7 @@
 # Runs the app on a timer with macOS launchd (the Mac's built-in cron):
 #   night job  NIGHT_AT (01:00)  Claude reads LinkedIn in Brave, writes the emails, drafts due follow-ups,
 #                                refreshes data/leads.csv. Only inside NIGHT_WINDOW (.env, default 00:00-05:00).
-#   send job   SEND_AT  (10:30)  sends what is approved (HR reads mail in the morning, not at 2 AM)
+#   send job   SEND_AT  (09:00)  sends what is approved (HR reads mail in the morning, not at 2 AM)
 #
 #   scripts/schedule.sh install      (NIGHT_AT=00:30 SEND_AT=10:00 scripts/schedule.sh install to change times)
 #   scripts/schedule.sh remove
@@ -14,7 +14,7 @@ AGENTS="$HOME/Library/LaunchAgents"
 NIGHT="local.job-outreach.night"
 SEND="local.job-outreach.send"
 NIGHT_AT="${NIGHT_AT:-01:00}"
-SEND_AT="${SEND_AT:-10:30}"
+SEND_AT="${SEND_AT:-09:00}"
 UV="$(command -v uv)"
 CLAUDE_BIN="$(grep -E '^CLAUDE_BIN=' "$DIR/.env" 2>/dev/null | cut -d= -f2- || true)"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude)}"
