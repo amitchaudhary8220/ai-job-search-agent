@@ -65,6 +65,8 @@ class Settings:
         "TARGET_ROLES", "Backend / Node.js / Python / GenAI / AI / LLM engineer roles, or full-stack with Node.js;"
                         " about 2-6 years of experience; India or remote"))
     collect_max_posts: int = field(default_factory=lambda: _int("COLLECT_MAX_POSTS", 25))
+    # The sites Claude reads in your Brave with your logins, in this order (collector.py): linkedin, x, reddit
+    browser_sites: str = field(default_factory=lambda: _env("BROWSER_SITES", "linkedin,x,reddit"))
     # The scheduled night job only runs inside this window (your Claude plan is idle then).
     # A run that fails (Brave closed, network) is retried every NIGHT_RETRY_MINUTES while still inside it.
     night_window: str = field(default_factory=lambda: _env("NIGHT_WINDOW", "00:00-05:00"))

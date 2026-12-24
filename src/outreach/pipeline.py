@@ -498,6 +498,10 @@ BOARDS_STATE = {"running": False}
 SOURCES_INFO = [
     ("linkedin", "LinkedIn hiring posts", "https://www.linkedin.com/search/results/content/?keywords=hiring%20node.js",
      "email", "Recruiters' posts with an HR email in the text: emailed from your Gmail. Read in your Brave at night."),
+    ("x", "X (Twitter) hiring posts", "https://x.com/search?q=hiring%20node.js%20resume%20india&f=live",
+     "email", "Recruiters' posts with an HR email: read in your Brave at night with your X login, read-only."),
+    ("reddit", "Reddit hiring posts", "https://www.reddit.com/r/developersIndia/search/?q=hiring&restrict_sr=1&sort=new",
+     "email", "r/developersIndia and others, with your Reddit login, read-only. Only posts that give an email."),
     ("hn", "Hacker News: Who is hiring?", "https://news.ycombinator.com/submitted?id=whoishiring",
      "email", "A monthly thread of startup jobs; many posts give an email. Remote and India only."),
     ("wellfound", "Wellfound", "https://wellfound.com/role/l/backend-engineer/india",
@@ -507,7 +511,6 @@ SOURCES_INFO = [
 ]
 # Looked at, not added: shown on the page so you know why
 SOURCES_LATER = [
-    ("X (Twitter) hiring posts", "Often have an email, like LinkedIn; would be read in your Brave with your X login."),
     ("Cutshort, Instahyre", "Indian startup jobs, but behind a login and applied to on the site."),
     ("Remotive, We Work Remotely, RemoteOK", "Remote jobs, but nearly all limited to the US or Europe."),
     ("Naukri", "Automating it breaks its terms and risks your account; posts rarely show an email."),
@@ -516,6 +519,7 @@ SOURCES_LATER = [
 
 def sources_overview() -> dict:
     """Per source: how many jobs it gave, how many were emailed, applied to on the site, or still to apply."""
+    from . import collector  # collector imports this module: import it late
     with db.connect() as con:
         rows = {r["source"]: dict(r) for r in con.execute("""
             SELECT l.source,
@@ -528,7 +532,7 @@ def sources_overview() -> dict:
     boards_on = {b.strip() for b in settings.boards.split(",")}
     night_on = bool(schedule().get("night"))
     used = [{"key": k, "name": n, "url": u, "how": how, "about": about,
-             "on": night_on and (k == "linkedin" or k in boards_on),
+             "on": night_on and (k in collector.browser_sites() or k in boards_on),
              **{c: (rows.get(k) or {}).get(c) or 0 for c in ("jobs", "emailed", "applied", "to_apply")}}
             for k, n, u, how, about in SOURCES_INFO]
     return {"used": used, "later": [{"name": n, "why": w} for n, w in SOURCES_LATER]}

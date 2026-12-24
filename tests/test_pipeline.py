@@ -268,6 +268,43 @@ def test_searches_keep_cities_and_or_groups():
     assert "25 posts" in prompt and "{{" not in prompt and "visa status" in prompt
 
 
+def test_x_and_reddit_searches():
+    x = collector.search_urls("24h", "x")
+    assert 2 <= len(x) <= 5 and all(u.startswith("https://x.com/search?q=") and u.endswith("&f=live") for u in x)
+    assert "since%3A" in x[0] and "-filter%3Areplies" in x[0]
+    reddit = collector.search_urls("24h", "reddit")
+    assert reddit[0].startswith("https://www.reddit.com/r/developersIndia/search/?q=hiring%20backend&restrict_sr=1&sort=new&t=week")
+    assert reddit[-1].startswith("https://www.reddit.com/search/?q=")
+    for site, word in (("x", "Never click Like, Reply, Repost"), ("reddit", "Never upvote, downvote, comment")):
+        prompt = collector.build_prompt("24h", 25, site)
+        assert word in prompt and "{{" not in prompt and "visa status" in prompt and "hr_email" in prompt
+
+
+def test_collect_reads_each_site_and_one_failure_does_not_stop_the_others(monkeypatch):
+    monkeypatch.setattr(settings, "browser_sites", "linkedin,x,reddit")
+    answers = {"linkedin": [{"post_text": POST, "post_url": "https://www.linkedin.com/feed/update/urn:li:activity:1/"}],
+               "x": RuntimeError("X stopped the run: login page"), "reddit": []}
+
+    def fake_read(site, range_key, max_posts):
+        if isinstance(answers[site], Exception):
+            raise answers[site]
+        return answers[site], "log"
+    monkeypatch.setattr(collector, "_read_site", fake_read)
+    out = collector.collect("24h")
+    assert out["added"] == 1 and "message" not in out and out["retry"] == []      # X showed a check: not retried
+    assert out["sites"]["x"]["text"] == "X: failed: X stopped the run: login page"
+    assert out["sites"]["reddit"]["text"] == "Reddit: no posts with an HR email this time"
+    summary = collector.last_collect_summary()
+    assert summary["ok"] and summary["sites"]["linkedin"]["ok"] and not summary["sites"]["x"]["ok"]
+    with db.connect() as con:
+        assert con.execute("SELECT source FROM leads").fetchone()["source"] == "linkedin"
+
+    answers["linkedin"] = RuntimeError("Claude stopped: You've hit your limit \u00b7 resets 3am")
+    out = collector.collect("24h")
+    assert out["limit"] and out["retry"] == ["linkedin", "x", "reddit"] and "hit your limit" in out["message"]
+    assert out["sites"]["reddit"]["text"] == "Reddit: not read (Claude limit reached)"   # not tried: same limit
+
+
 def test_collector_reads_claudes_answer():
     assert collector.leads_from_text('Here you go:\n```json\n[{"hr_email": "a@b.example"}]\n```') == [{"hr_email": "a@b.example"}]
     assert collector.leads_from_text("[]") == []
@@ -314,13 +351,13 @@ def test_night_skips_outside_window_and_retries_inside(monkeypatch):
     monkeypatch.setattr(settings, "night_window", "00:00-23:59")
     calls, naps = [], []
     results = iter([{"message": "claude CLI failed (exit 1): Brave is not open"}, {"found": 0, "added": 0}])
-    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or next(results))
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or next(results))
     monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=naps.append))
     monkeypatch.setattr(settings, "night_retry_minutes", 0)
     out = collector.night()
     assert len(calls) == 2 and len(naps) == 1                        # failed once, retried, succeeded
     assert out["csv"].endswith("leads.csv")
-    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or {"message": "LinkedIn stopped the run: captcha"})
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or {"message": "LinkedIn stopped the run: captcha"})
     collector.night(force=True)
     assert len(calls) == 3                                           # a LinkedIn check is never retried
 
@@ -346,10 +383,10 @@ def test_claude_limit_waits_for_three_am_once(monkeypatch):
     monkeypatch.setattr(collector, "seconds_until", lambda hhmm, started, now=None: 7200)
     limit = {"message": "Claude stopped: You've hit your limit \u00b7 resets 3am"}
     results = iter([limit, {"found": 0, "added": 0}])
-    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or next(results))
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or next(results))
     collector.night()
     assert len(calls) == 2 and naps == [7200]          # waited once for 03:00, then the retry worked
-    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or limit)
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or limit)
     naps.clear()
     collector.night(force=True)
     assert len(calls) == 3 and naps == []              # a manual run never sits waiting for hours
@@ -366,7 +403,7 @@ def test_night_stops_when_the_mac_slept_past_the_window(monkeypatch):
     monkeypatch.setattr(collector, "last_collect", lambda: None)
     monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=lambda s: None))
     calls = []
-    monkeypatch.setattr(collector, "collect", lambda r: calls.append(r) or {"message": "Claude stopped: ENOTFOUND"})
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or {"message": "Claude stopped: ENOTFOUND"})
     collector.night()
     assert len(calls) == 1                             # no LinkedIn run at 07:56
     assert "night window" in collector.last_collect_summary()["text"]

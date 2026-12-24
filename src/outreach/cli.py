@@ -1,7 +1,7 @@
 """Command line for the scheduled jobs (no web server needed):
 
   uv run outreach-cli night [--range auto|24h|week]   collect from LinkedIn, write emails, draft follow-ups
-  uv run outreach-cli collect [--range ...]      only the LinkedIn part (also writes the emails)
+  uv run outreach-cli collect [--range ...] [--sites linkedin,x,reddit]   only reading the sites in Brave (also writes the emails)
   uv run outreach-cli import FILE     leads from a .csv (company, designation, email...) or a JSON list
   uv run outreach-cli export [FILE]   all leads as CSV (default data/leads.csv)
   uv run outreach-cli draft           write emails for new leads
@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--range", default="auto", choices=["auto", *collector.RANGES])
     sub.choices["night"].add_argument("--force", action="store_true", help="run even outside the night window")
+    sub.choices["collect"].add_argument("--sites", default="", help="comma-separated, default BROWSER_SITES: linkedin,x,reddit")
     for name in ("draft", "followups", "send", "sync", "status", "boards"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{len(leads)} posts: {len(result['added'])} added, {len(result['duplicates'])} duplicates, "
               f"{len(result['rejected'])} rejected")
     elif args.cmd == "collect":
-        result = collector.collect(args.range)
+        result = collector.collect(args.range, sites=[x.strip() for x in args.sites.split(",") if x.strip()] or None)
     elif args.cmd == "night":
         result = collector.night(args.range, force=args.force)
     elif args.cmd == "export":

@@ -26,6 +26,10 @@ SIGNOFF_RE = re.compile(r"^((best|kind|warm|warmest)\s+)?(regards|wishes)\b|^(th
 _client = None
 
 
+# Where a post was found, as the drafting prompt names it
+SOURCE_NAMES = {"linkedin": "LinkedIn", "x": "X (Twitter)", "reddit": "Reddit", "hn": "Hacker News",
+                "yc": "YC Work at a Startup", "wellfound": "Wellfound"}
+
 def client():
     """The OpenAI-SDK client for Inception (only built if you use that backend)."""
     global _client
@@ -285,7 +289,7 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
         f"Recruiter's name: {lead.get('hr_name') or 'unknown'}",
         f"Location: {lead.get('location') or 'not given'}",
         f"Experience asked: {lead.get('experience') or 'not given'}",
-        f"Found on: {'LinkedIn' if (lead.get('source') or 'linkedin') == 'linkedin' else lead.get('source')}",
+        f"Found on: {SOURCE_NAMES.get(lead.get('source') or 'linkedin', lead.get('source'))}",
         "", "The post:", lead.get("post_text") or "(no post text)",
     ])
     body = ask_json(system, user, EmailBody, temperature=0.4).body

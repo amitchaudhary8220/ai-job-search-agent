@@ -1,0 +1,6 @@
+# X (Twitter) searches the collector runs: one per line, newest posts first ("Latest" tab), limited to the time range.
+# X supports OR, (groups), "quoted phrases" and -filter:replies (drops replies under other posts).
+# "resume" / "cv" pulls the posts that say "share your resume at <email>". Each line is one more page read on your account.
+hiring (node.js OR nodejs OR backend) (resume OR cv) (noida OR gurgaon OR gurugram OR delhi) -filter:replies
+hiring (genai OR llm OR "ai engineer") (resume OR cv) india -filter:replies
+hiring (backend OR "full stack" OR fullstack) remote india (resume OR cv) -filter:replies

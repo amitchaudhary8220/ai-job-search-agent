@@ -1,0 +1,7 @@
+# Reddit searches the collector runs: one per line, newest first, past week (Reddit has few hiring posts a day;
+# ones already in the app cost nothing). "r/<community> words" searches inside that community; other lines search all of Reddit.
+# Each line is one more search page (plus the posts Claude opens) read on your account.
+r/developersIndia hiring backend
+r/developersIndia hiring node
+r/developersIndia hiring genai
+hiring backend developer india email resume
