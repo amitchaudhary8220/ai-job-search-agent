@@ -14,8 +14,9 @@ Claude does the reading and writing on your Claude subscription; you approve bef
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
        then  job boards    YC Work at a Startup, Wellfound and Hacker News "Who is hiring?" (public pages, no
                      login, no Claude for the reading): India or open-to-India remote backend/full-stack/AI roles.
-                     A post with an email gets an email; one without gets a note for you to paste when you
-                     apply on the site (the app never applies for you)
+                     A post with an email gets an email; one without gets a short "why I fit" note
+                     (opener, 2-3 proof points matched to the post, location) to paste in the site's
+                     application form (the app never applies for you). Its format: prompts/note_template.md
 morning  you         open http://job-outreach.localhost, edit / approve / skip (2 minutes)
 09:00  send job      sends what you approved: Gmail, resume attached, 300 a day max (Gmail allows about 500)
 +5 days              no reply? a short follow-up in the same thread (also approved by you)

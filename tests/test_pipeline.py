@@ -55,6 +55,8 @@ def isolated(tmp_path, monkeypatch):
         monkeypatch.setattr(settings, key, value)
     monkeypatch.setattr(llm, "analyze_post", fake_analyze)
     monkeypatch.setattr(llm, "draft_first_email", lambda lead, resume: _with_sig(fake_draft(lead, resume)))
+    monkeypatch.setattr(llm, "draft_apply_note", lambda lead, resume: llm.EmailDraft(
+        subject=f"Why I fit: {lead['role']}", body="I'm an SDE 2...\n\n- Scale: 50M+ submissions a year.\n\nBased in Noida."))
     monkeypatch.setattr(mailer, "find_replies", lambda checks: {})
     db.init()
 
@@ -601,6 +603,7 @@ def test_apply_on_site_lead_gets_a_note_never_an_email(smtp):
     assert pipeline.send_approved()["sent"] == [] and smtp.messages == []
     [lead] = pipeline.list_leads("apply")
     assert lead["kind"] == "note" and lead["email_status"] == "draft" and lead["apply_url"].endswith("/jobs/1")
+    assert lead["body"].startswith("I'm an SDE 2") and "Best regards" not in lead["body"]  # a fit note, not an email
 
     pipeline.mark_applied(lead_id)
     assert pipeline.list_leads("apply") == []
@@ -685,3 +688,24 @@ def test_wellfound_reads_more_pages_until_a_list_runs_out(monkeypatch):
     monkeypatch.setattr(boards, "_get", lambda url: asked.append(url) or next((v for k, v in pages.items() if k in url), page("1")))
     assert [p["company"] for p in boards.wellfound()] == ["Co1", "Co2"]      # page 2 found a job page 1 did not
     assert any("page=3" in u for u in asked) and any("/role/r/" in u for u in asked)
+
+
+
+REAL_DRAFT_APPLY_NOTE = llm.draft_apply_note  # saved at import, before the fixture swaps in a fake
+
+
+def test_apply_note_is_a_fit_pitch_not_an_email(monkeypatch):
+    seen = {}
+
+    def fake_ask(system, user, shape, temperature):
+        seen.update(system=system, user=user)
+        return llm.EmailBody(body="I'm an SDE 2 at Jarvis.\n\n- Scale: 50M+ a year.\n\nBased in Noida.\n\nBest regards,\nAmit")
+
+    monkeypatch.setattr(llm, "ask_json", fake_ask)
+    monkeypatch.setattr(llm, "profile_text", lambda: "Name: Test Person")
+    note = REAL_DRAFT_APPLY_NOTE({"company": "Gamma AI", "role": "Backend  Engineer", "post_text": "We need Go and Kafka"})
+    assert note.body == "I'm an SDE 2 at Jarvis.\n\n- Scale: 50M+ a year.\n\nBased in Noida."  # no sign-off, no signature
+    assert note.subject == "Why I fit: Backend Engineer"
+    assert "strong fit for THIS job" in seen["system"] and "I've already built what this role needs" in seen["system"]
+    assert "{" not in seen["system"].split("Return JSON")[0]       # every template slot was filled
+    assert "We need Go and Kafka" in seen["user"] and "Recruiter" not in seen["user"]

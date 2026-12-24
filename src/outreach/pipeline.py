@@ -135,8 +135,10 @@ def draft_for_lead(lead_id: int) -> dict:
         if any(e["status"] == "sent" for e in db.emails_for(con, lead_id)):
             raise ValueError("this HR was already emailed: nothing to redraft")
         resume = db.resume_for(con, lead["resume_id"])
-    draft = llm.draft_first_email(dict(lead), resume)  # the slow LLM call happens with no DB connection open
-    # A job board post with no email gets a note to paste on the site: never sent, never auto-approved
+    # A job board post with no email gets a "why I fit" note to paste on the site: never sent, never auto-approved.
+    # The slow LLM call happens with no DB connection open.
+    write = llm.draft_apply_note if lead["status"] == "apply" else llm.draft_first_email
+    draft = write(dict(lead), resume)
     kind, status = ("note", "draft") if lead["status"] == "apply" else ("first", "approved" if _auto_ok(lead) else "draft")
     with db.connect() as con:
         con.execute("DELETE FROM emails WHERE lead_id = ? AND status != 'sent'", (lead_id,))

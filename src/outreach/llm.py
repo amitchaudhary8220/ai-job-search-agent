@@ -250,6 +250,51 @@ class EmailBody(BaseModel):
     body: str
 
 
+NOTE_SYSTEM = """You write the note a job seeker pastes into a job site's application form (Wellfound, YC Work at
+a Startup, a company careers page). It is NOT an email: the site already shows their name, resume and links.
+The note answers one question for the founder or hiring manager: why is this person a strong fit for THIS job?
+They skim it in seconds, so it is a short opener and 2-3 proof points mapped to what the post asks for.
+
+The job seeker (the ONLY facts you may use about them):
+{profile}
+
+The format (keep the opener's wording; fill every <...> part and remove the angle brackets):
+{template}
+
+Proof points to choose from (each line: the areas a post must ask for, then the facts to use):
+{addons}
+
+How to fill it:
+- Read the post first and list what it stresses most (the role's core work, then named skills). Each bullet
+  answers one of those needs, most important first, in the post's own words before the colon (1-4 words:
+  "High-scale APIs:", "Background jobs:", "LLM agents:", "Data pipelines:").
+- After the colon, ONE short sentence starting with a capital letter: what was built and its number. Use facts
+  from the profile or the proof-point list; every bullet a different fact. Name a tool only when the post names
+  it. No bracketed implementation details. A job about AI / LLMs (or at a company whose product is AI) gets the
+  GenAI and RAG facts as bullets; a plain backend job gets backend bullets only.
+- <GENAI LINE>: if no bullet is about GenAI, write exactly "I also build GenAI features with LLM tool calling and
+  RAG." Otherwise delete it.
+- 2 bullets, or 3 when the post clearly asks for a third area the profile covers. Never pad.
+- If the job's main stack is one the profile does not list (Spring Boot, Go, .NET, Django...), never claim it and
+  never apologise for it: the bullets carry the backend work that transfers (the platform at scale, databases,
+  background jobs). If the profile lists the language at a basic level (e.g. "Java (core)"), you may start
+  <FACTS> with "I also know core Java." Nothing stronger.
+- <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
+  ", open to <that city>", or ", open to remote" for a remote job; then ". " If the profile states a notice
+  period, add "Notice period: <it>." Nothing else.
+- No greeting, no "I came across", no "my resume is attached", no call or meeting ask, no sign-off, no name.
+- Never write filler: "passionate", "excited", "perfect fit", "I believe", "I would love", compliments about
+  the company.
+- Never list basics every backend developer has: OAuth, JWT, REST APIs, authentication, Git/GitHub, HTML/CSS,
+  Postman, Agile, clean code, debugging.
+- Never claim a skill, number, title or fact that is not in the profile or the proof-point list, and never upgrade
+  a fact with a stronger verb than the profile uses (led, rebuilt, redesigned, spearheaded). If the post asks for
+  something the profile lacks, leave it out.
+- 50-100 words. Plain text: the bullets start with "- ", no other markdown.
+
+Return JSON: {{"body": "..."}}"""
+
+
 def _prompt_file(name: str) -> str:
     """A file from prompts/, without its <!-- comments -->: the parts you can edit without touching code."""
     path = settings.profile_path.parent / "prompts" / name
@@ -262,6 +307,10 @@ def email_template() -> str:
 
 def email_addons() -> str:
     return _prompt_file("email_addons.md")
+
+
+def note_template() -> str:
+    return _prompt_file("note_template.md")
 
 
 def subject_for(lead: dict) -> str:
@@ -305,6 +354,26 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
     ])
     body = ask_json(system, user, EmailBody, temperature=0.4).body
     return EmailDraft(subject=subject_for(lead), body=f"{strip_signoff(body)}\n\n{signature()}")
+
+
+def draft_apply_note(lead: dict, resume: dict | None = None) -> EmailDraft:
+    """The "why I fit" note for a job site's application form: no greeting, no signature, no call ask."""
+    focus = ""
+    if resume and resume.get("use_for"):
+        focus = (f'The resume on the site is the "{resume["label"]}" version (for {resume["use_for"]}): when two '
+                 "proof points fit the post equally, pick the one on that side.")
+    system = NOTE_SYSTEM.format(profile=profile_text(), template=note_template(), addons=email_addons())
+    user = "\n".join([
+        f"Company: {lead.get('company') or 'unknown'}",
+        f"Role: {lead.get('role') or 'unknown'}",
+        f"Location: {lead.get('location') or 'not given'}",
+        f"Experience asked: {lead.get('experience') or 'not given'}",
+        *([focus] if focus else []),
+        "", "The job post:", lead.get("post_text") or "(no post text)",
+    ])
+    body = ask_json(system, user, EmailBody, temperature=0.4).body
+    role = " ".join((lead.get("role") or "this role").split())[:60]
+    return EmailDraft(subject=f"Why I fit: {role}", body=strip_signoff(body))
 
 
 def followup_body(lead: dict, first_sent_at: str) -> str:

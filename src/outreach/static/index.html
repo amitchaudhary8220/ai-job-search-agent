@@ -386,7 +386,7 @@ function card(l) {
   if (l.status === "apply" && l.email_id && l.email_status !== "sent") {
     const body = mine ? mine.body : l.body || "";
     email = `<div class="email">
-      <span class="label">Note to paste when you apply${mine ? ' · <span class="dirty">unsaved changes</span>' : ""}</span>
+      <span class="label">Why you fit: paste it in the application${mine ? ' · <span class="dirty">unsaved changes</span>' : ""}</span>
       <input data-f="subject" type="hidden" value="${esc(mine ? mine.subject : l.subject)}">
       <textarea data-f="body" rows="${Math.min(20, body.split("\n").length + 2)}" aria-label="Note">${esc(body)}</textarea>
       <div class="row">
