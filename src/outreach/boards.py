@@ -25,7 +25,9 @@ SUMMARY_FILE = "last_boards.json"
 # What counts as one of your roles (checked on the title before anything costs a Claude call)
 ROLE_RE = re.compile(r"back[\s-]?end|full[\s-]?stack|software (engineer|developer)|\bsde\b|founding engineer|"
                      r"product engineer|platform engineer|\bapi\b|forward deployed|ai engineer|applied ai|\bllm|genai|"
-                     r"generative ai|node|typescript|python (developer|engineer)|member of technical staff|\bmts\b", re.I)
+                     r"generative ai|node|typescript|python (developer|engineer)|member of technical staff|\bmts\b|"
+                     r"java (developer|engineer)|spring ?boot|golang|\bgo (developer|engineer)|\.net (developer|engineer)|"
+                     r"machine learning engineer|\bml engineer|ai/ml", re.I)
 NOT_YOURS_RE = re.compile(r"\b(intern|internship|staff|principal|director|head of|vp|manager|sales|marketing|designer|"
                           r"hardware|embedded|mechanical|electrical|firmware|ios|android|qa|support|recruiter|"
                           r"data analyst|content)\b", re.I)
