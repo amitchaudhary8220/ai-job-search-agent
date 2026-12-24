@@ -111,7 +111,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 
 /* history */
 .hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px}
-.hist{width:100%;border-collapse:collapse;table-layout:fixed;min-width:640px}
+.hist{width:100%;border-collapse:collapse;table-layout:fixed;min-width:820px}
 .hist th{text-align:left;font-size:13px;color:var(--muted);font-weight:500;padding:10px 12px;border-bottom:1px solid var(--rule)}
 .hist td{padding:12px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
 .hist tr:last-child td{border-bottom:0}
@@ -132,6 +132,19 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:14px}
 .steps li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px}
 .steps b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
+.sources{display:grid;gap:12px;margin:0;padding:0;list-style:none;font-size:14px}
+.sources li{display:grid;gap:3px}
+.sources .name{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sources .name a{font-weight:600;color:var(--ink);text-decoration:none}
+.sources .name a:hover{text-decoration:underline}
+.sources .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.sources .tag.apply{background:var(--panel);color:var(--muted)}
+.sources .off{font-size:12px;color:var(--bad)}
+.sources .about,.later li{color:var(--muted);font-size:13px}
+.sources .nums{font-size:13px;font-variant-numeric:tabular-nums}
+.later{margin-top:12px;font-size:13px}
+.later summary{cursor:pointer;color:var(--muted)}
+.later ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px}
 .resumes{display:grid;gap:10px}
 .resume{display:grid;gap:6px;padding:10px;border-radius:10px;border:1px solid var(--rule)}
 .resume input{padding:6px 9px;font-size:15px}
@@ -145,7 +158,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 </head>
 <body>
 <header class="top wrap">
-  <div><h1>Job outreach</h1><span class="sub">LinkedIn hiring posts, turned into emails for each job, sent from your Gmail.</span></div>
+  <div><h1>Job outreach</h1><span class="sub">Hiring posts from LinkedIn, YC, Wellfound and Hacker News: emails sent from your Gmail, or notes you paste when you apply.</span></div>
   <div class="status"><span class="chips" id="chips"></span><button class="theme" id="theme" aria-label="Switch light or dark mode"></button></div>
 </header>
 
@@ -154,6 +167,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
   <div class="tools">
     <select id="range" aria-label="Collect range"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
     <button id="btnCollect" class="primary">Collect from LinkedIn</button>
+    <button id="btnBoards" title="YC, Wellfound and Hacker News: India or remote jobs for your roles">Job boards</button>
     <button id="btnDraft">Write emails</button>
     <button id="btnSend" class="good">Send approved</button>
     <span class="grow"></span>
@@ -176,6 +190,11 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
         <ul class="steps" id="autopilot"></ul>
         <p class="small muted" id="lastCollect" style="margin:12px 0 0"></p>
         <p class="small muted" id="limits" style="margin:6px 0 0"></p>
+      </div>
+      <div class="box">
+        <h2>Sources</h2>
+        <ul class="sources" id="sources"></ul>
+        <details class="later"><summary>Looked at, not added</summary><ul id="sourcesLater"></ul></details>
       </div>
 
       <details class="box" id="pastePanel">
@@ -204,7 +223,8 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 
 <script>
 {
-const VIEWS = [["review", "To review"], ["approved", "Approved"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"]];
+const VIEWS = [["review", "To review"], ["approved", "Approved"], ["apply", "Apply on site"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"]];
+const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", csv: "CSV", manual: "added by you"};
 // The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
 const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
 let view = fromHash(), state = null, poll = null, wasRunning = null, lastSig = "", sentRows = [];
@@ -261,7 +281,7 @@ function renderHeader(s) {
 
   const sch = s.schedule;
   const steps = [
-    [sch.night || "off", sch.night ? "Claude reads LinkedIn, saves posts with an HR email and writes an email for each." : "The night job is not installed: run scripts/schedule.sh install."],
+    [sch.night || "off", sch.night ? "Claude reads LinkedIn (posts with an HR email), then YC, Wellfound and Hacker News, and writes an email, or a note to paste when you apply on the site." : "The night job is not installed: run scripts/schedule.sh install."],
     ...(sch.night ? [[sch.limit_retry, "Only if your Claude limit was used up at " + sch.night + ": it tries once more."]] : []),
     ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
     [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
@@ -271,6 +291,16 @@ function renderHeader(s) {
   const lc = s.last_collect;
   $("lastCollect").innerHTML = lc ? `Last LinkedIn collect ${esc(when(lc.at))}: <span style="color:${lc.ok ? "inherit" : "var(--bad)"}">${esc(lc.text)}</span>`
                                   : "No LinkedIn collect yet.";
+  $("sources").innerHTML = s.sources.used.map((x) => {
+    const nums = [[x.jobs, x.jobs === 1 ? "job" : "jobs"], [x.emailed, "emailed"], [x.applied, "applied on site"], [x.to_apply, "to apply"]]
+      .filter(([n], i) => n || i === 0).map(([n, w]) => `${n} ${w}`).join(" · ");
+    return `<li><span class="name"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>
+      <span class="tag ${x.how}">${x.how === "email" ? "sends email" : "apply on site"}</span>${x.on ? "" : '<span class="off">off</span>'}</span>
+      <span class="about">${esc(x.about)}</span><span class="nums">${esc(nums)}</span></li>`;
+  }).join("");
+  $("sourcesLater").innerHTML = s.sources.later.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join("");
+  const lb = s.last_boards;
+  if (lb) $("lastCollect").innerHTML += `<br>Last job boards run ${esc(when(lb.at))}: ${esc(lb.text)}`;
   $("limits").textContent = `${s.daily_limit ? `At most ${s.daily_limit} emails a day` : "No daily cap of your own (Gmail allows about 500 a day)"}; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
 }
 
@@ -278,11 +308,15 @@ function renderTools(s) {
   $("btnSend").textContent = s.plan.count ? (s.dry_run ? `Write ${s.plan.count} test .eml files` : `Send approved (${s.plan.count})`) : "Send approved";
   $("btnSend").title = s.plan.message || "";
   $("btnCollect").disabled = s.collect.running;
-  const running = s.collect.running || s.send.running;
+  $("btnBoards").disabled = s.boards_running;
+  const running = s.collect.running || s.send.running || s.boards_running;
   $("progress").hidden = !running;
   if (s.collect.running) {
     const mins = Math.max(0, Math.round((Date.now() - new Date(s.collect.started)) / 60000));
     $("progressText").textContent = `Claude is reading LinkedIn in its own Brave tab: started ${clock(s.collect.started)}, ${mins} min so far. It usually takes 3 to 6 minutes.`;
+    $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
+  } else if (s.boards_running) {
+    $("progressText").textContent = "Reading YC, Wellfound and Hacker News; Claude then scores each new job and writes its email or note. A few minutes.";
     $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
   } else if (s.send.running) {
     $("progressText").textContent = `Sending ${s.send.done} of ${s.send.total}${s.send.last ? `: ${s.send.last}` : ""}`;
@@ -331,11 +365,25 @@ function resumeSelect(lead) {
 
 function card(l) {
   const fitClass = l.fit_score == null ? "" : l.fit_score >= 8 ? "hi" : l.fit_score >= 5 ? "mid" : "lo";
-  const status = l.status !== "active" ? l.status : (l.email_status || "no email yet");
+  const status = l.status === "apply" ? "apply on site" : l.status !== "active" ? l.status : (l.email_status || "no email yet");
   const editable = l.status === "active" && l.email_id && ["draft", "approved", "failed"].includes(l.email_status);
   const mine = edits.get(l.email_id);
   let email = "";
-  if (l.status === "active" && !l.email_id) {
+  const openJob = `<a class="btn primary" href="${esc(l.apply_url || l.post_url)}" target="_blank" rel="noopener">Open and apply ↗</a>`;
+  if (l.status === "apply" && l.email_id && l.email_status !== "sent") {
+    const body = mine ? mine.body : l.body || "";
+    email = `<div class="email">
+      <span class="label">Note to paste when you apply${mine ? ' · <span class="dirty">unsaved changes</span>' : ""}</span>
+      <input data-f="subject" type="hidden" value="${esc(mine ? mine.subject : l.subject)}">
+      <textarea data-f="body" rows="${Math.min(20, body.split("\n").length + 2)}" aria-label="Note">${esc(body)}</textarea>
+      <div class="row">
+        ${openJob}<button data-act="copy">Copy note</button><button class="good" data-act="applied">Mark applied</button>
+        <button data-act="save" ${mine ? "" : "disabled"}>Save edits</button><button data-act="draft">Rewrite</button>
+        <span class="grow"></span><button class="ghost" data-act="skip">Skip this job</button>
+      </div></div>`;
+  } else if (l.status === "apply") {
+    email = `<div class="email"><div class="row">${openJob}<button data-act="draft">Write note</button><button class="good" data-act="applied">Mark applied</button><span class="grow"></span><button class="ghost" data-act="skip">Skip</button></div></div>`;
+  } else if (l.status === "active" && !l.email_id) {
     email = `<div class="email"><div class="row"><button class="primary" data-act="draft">Write email</button><button class="ghost" data-act="skip">Skip</button></div></div>`;
   } else if (editable) {
     const body = mine ? mine.body : l.body || "";
@@ -354,16 +402,17 @@ function card(l) {
   } else if (l.email_id) {
     email = `<div class="email"><details class="post"><summary>${l.kind === "followup" ? "Follow-up" : "Email"} sent ${when(l.email_sent_at)}: ${esc(l.subject)}</summary><pre>${esc(l.body)}</pre></details></div>`;
   }
-  const restore = l.status !== "active" ? `<div class="row" style="margin-top:10px"><span class="small muted grow">${esc(l.note || "")}</span><button data-act="restore">Restore</button></div>` : "";
+  const restore = !["active", "apply"].includes(l.status) ? `<div class="row" style="margin-top:10px"><span class="small muted grow">${esc(l.note || "")}</span><button data-act="restore">Restore</button></div>` : "";
   return `<article class="card" data-lead="${l.id}" data-email="${l.email_id || ""}">
     <div class="head"><span class="score ${fitClass}" title="Fit score out of 10">${l.fit_score ?? "?"}</span>
       <h3 class="grow">${esc(l.company || "Unknown company")} <span>· ${esc(l.role || "role?")}</span></h3>
       <span class="pill ${esc(l.email_status || "")}">${esc(status)}</span></div>
     <div class="meta">
-      <span>${esc(l.hr_name || "")} <a href="mailto:${esc(l.hr_email)}">${esc(l.hr_email)}</a></span>
+      ${l.hr_email ? `<span>${esc(l.hr_name || "")} <a href="mailto:${esc(l.hr_email)}">${esc(l.hr_email)}</a></span>` : l.hr_name ? `<span>${esc(l.hr_name)}</span>` : ""}
+      ${l.source && l.source !== "linkedin" ? `<span>from ${esc(SOURCE[l.source] || l.source)}</span>` : ""}
       ${l.location ? `<span>${esc(l.location)}</span>` : ""}${l.experience ? `<span>${esc(l.experience)}</span>` : ""}
       ${l.posted ? `<span>posted ${esc(l.posted)}</span>` : ""}
-      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}
+      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">${["yc", "wellfound"].includes(l.source) ? "Open job" : "Open post"}</a>` : ""}
       ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
     </div>
     ${l.fit_reason ? `<p class="reason">${esc(l.fit_reason)}</p>` : ""}
@@ -377,6 +426,7 @@ const EMPTY = {
   review: ["Nothing to review", "New posts arrive with the night run, or click Collect from LinkedIn."],
   approved: ["Nothing approved", "Approve emails in To review; they go out at the next send."],
   skipped: ["Nothing skipped", "Jobs you skip land here, and never come back on their own."],
+  apply: ["Nothing to apply to on a site", "YC and Wellfound jobs that match you land here each night (they show no email): open the job, paste the note, click Mark applied."],
   all: ["No jobs yet", "Collect from LinkedIn, or add a post by hand."],
 };
 
@@ -428,7 +478,7 @@ async function loadHistory() {
     lastSig = "";
     $("list").innerHTML = `
       <div class="row" style="margin-bottom:12px"><input id="histSearch" class="grow" placeholder="Search company, role, HR name or email" aria-label="Search history"><span id="histCount" class="small muted"></span></div>
-      <div class="hist-wrap"><table class="hist"><colgroup><col style="width:110px"><col><col style="width:26%"><col style="width:90px"><col style="width:150px"><col style="width:160px"></colgroup>
+      <div class="hist-wrap"><table class="hist"><colgroup><col style="width:96px"><col><col style="width:24%"><col style="width:72px"><col style="width:120px"><col style="width:130px"></colgroup>
       <thead><tr><th>Sent</th><th>Company · role</th><th>To</th><th>Email</th><th>Resume</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table></div>`;
     $("histSearch").addEventListener("input", renderHistory);
   }
@@ -438,6 +488,7 @@ async function loadHistory() {
 function outcome(r) {
   if (r.outcome === "replied") return '<span class="pill approved">replied</span>';
   if (r.outcome === "bounced") return '<span class="pill failed">bounced</span>';
+  if (r.outcome === "applied_on_site") return `<span class="pill approved">applied on ${esc(SOURCE[r.source] || "the site")}</span>`;
   if (r.kind === "followup") return '<span class="pill">follow-up sent</span>';
   if (r.outcome === "followed_up") return `<span class="pill">followed up ${day(r.followup_sent_at)}</span>`;
   const due = r.followup_due <= today();
@@ -453,8 +504,8 @@ function renderHistory() {
     <tr class="h" data-id="${r.id}">
       <td>${day(r.sent_at)}<div class="sub">${clock(r.sent_at)}</div></td>
       <td><b>${esc(r.company || "Unknown")}</b><div>${esc(r.role || "")}</div>${r.location ? `<div class="sub">${esc(r.location)}</div>` : ""}</td>
-      <td>${esc(r.hr_name || "")}<div class="sub">${esc(r.hr_email)}</div></td>
-      <td>${r.kind === "followup" ? "Follow-up" : "First"}</td>
+      <td>${r.hr_email ? `${esc(r.hr_name || "")}<div class="sub">${esc(r.hr_email)}</div>` : `<div class="sub">applied on ${esc(SOURCE[r.source] || "the site")}</div>`}</td>
+      <td>${r.kind === "followup" ? "Follow-up" : r.kind === "note" ? "On site" : "First"}</td>
       <td>${esc(r.attached || "")}</td>
       <td>${outcome(r)}</td>
     </tr>
@@ -499,6 +550,8 @@ $("list").addEventListener("click", async (e) => {
   const actions = {
     draft: ["Claude is writing...", async () => { await post(`/api/leads/${lead}/draft`); done(); }],
     save: ["Saving...", async () => { await patch(`/api/emails/${email}`, fields()); done(); say("Saved."); }],
+    copy: ["Copying...", async () => { await navigator.clipboard.writeText(cardEl.querySelector('[data-f="body"]').value); say("Note copied: paste it in the application on the site."); }],
+    applied: ["Saving...", async () => { await post(`/api/leads/${lead}/applied`); done(); say("Marked applied: it is in History now."); }],
     approve: ["Approving...", async () => { await patch(`/api/emails/${email}`, fields()); await post(`/api/emails/${email}/approve`); done(); }],
     unapprove: ["...", () => post(`/api/emails/${email}/unapprove`)],
     skip: ["...", async () => { await post(`/api/leads/${lead}/skip`, {}); done(); }],
@@ -545,6 +598,11 @@ $("btnPaste").onclick = (e) => run(e.target, "Claude is reading it...", async ()
 $("btnCollect").onclick = (e) => run(e.target, "Starting...", async () => {
   await post(`/api/collect?range=${$("range").value}`);
   say("Claude is reading LinkedIn in its own Brave tab.");
+});
+
+$("btnBoards").onclick = (e) => run(e.target, "Starting...", async () => {
+  await post("/api/boards/collect");
+  say("Reading YC, Wellfound and Hacker News: matching jobs appear in To review (with an email) or Apply on site.");
 });
 
 $("btnDraft").onclick = (e) => run(e.target, "Claude is writing...", async () => {

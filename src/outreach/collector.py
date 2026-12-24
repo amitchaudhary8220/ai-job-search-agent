@@ -142,7 +142,12 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
         if (not waited_for_limit and not force and _wait_for_limit(started, "writing the emails")
                 and not _window_ended(started, force)):
             attempts.append({"drafts_retry": pipeline.draft_all_new()})
-    out = {"attempts": attempts, "followups": pipeline.draft_followups(), "csv": str(pipeline.export_csv())}
+    try:  # YC, Wellfound and Hacker News (boards.py): no browser needed, Claude only scores and writes
+        boards_out = pipeline.collect_boards()
+    except Exception as e:  # noqa: BLE001  a board problem must not fail the night job
+        boards_out = {"error": str(e)[:300]}
+    out = {"attempts": attempts, "boards": boards_out, "followups": pipeline.draft_followups(),
+           "csv": str(pipeline.export_csv())}
     try:
         out["mongo"] = mongo_sync.sync()
     except Exception as e:  # noqa: BLE001  Atlas down or a wrong password must not fail the night job

@@ -9,6 +9,10 @@ Claude does the reading and writing on your Claude subscription; you approve bef
                         drops duplicates and scams, picks a resume, and writes the email
            (only between 00:00 and 05:00; a failed run retries every 20 min inside that window;
             the full list is refreshed in data/leads.csv: company, designation, HR email, status...)
+       then  job boards    YC Work at a Startup, Wellfound and Hacker News "Who is hiring?" (public pages, no
+                     login, no Claude for the reading): India or open-to-India remote backend/full-stack/AI roles.
+                     A post with an email gets an email; one without gets a note for you to paste when you
+                     apply on the site (the app never applies for you)
 morning  you         open http://job-outreach.localhost, edit / approve / skip (2 minutes)
 09:00  send job      sends what you approved: Gmail, resume attached, 300 a day max (Gmail allows about 500)
 +5 days              no reply? a short follow-up in the same thread (also approved by you)
@@ -40,12 +44,16 @@ morning  you         open http://job-outreach.localhost, edit / approve / skip (
 
 ## The page
 
-- Tabs: **To review** (drafts), **Approved** (waiting for 09:00), **History**, **Skipped**, **All**. The open tab is
+- Tabs: **To review** (drafts), **Approved** (waiting for 09:00), **Apply on site** (job-board posts with no
+  email: open the job, paste the note, click Mark applied), **History**, **Skipped**, **All**. The open tab is
   in the URL (`/#history`), so a refresh keeps it; with no tab in the URL it opens where the work is.
 - **History** lists every email that really went out (a dry run's .eml files don't count): date, company, role,
   who it went to, first email or follow-up, which resume, and what happened after (waiting with the follow-up
   date, followed up, replied, bounced). Click a row to read the email; the search box filters by company,
   role, name or address.
+- **Sources** (right column): every site the app reads, whether it sends an email or needs you to apply on the
+  site, and how many jobs each gave, were emailed or applied to; plus the sites looked at and not added, and why.
+  **Job boards** reads YC, Wellfound and Hacker News now instead of waiting for the night.
 - Under the buttons: when the last LinkedIn collect ran and what it found (kept in `data/last_collect.json`,
   so it survives a refresh, a restart and the night job).
 
@@ -74,6 +82,7 @@ job-outreach restart    after changing .env
 job-outreach status     page up?  nightly jobs on?  leads in each tab
 job-outreach logs       follow the page's log
 job-outreach schedule on|off|status
+job-outreach boards                 read YC, Wellfound and Hacker News now
 job-outreach collect --range 24h     anything else goes to outreach-cli
 ```
 

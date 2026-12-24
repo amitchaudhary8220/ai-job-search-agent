@@ -24,7 +24,8 @@ from . import db, llm, mailer
 from .config import settings
 
 WORKERS = 4  # LLM calls in parallel (like Promise.all with a concurrency limit)
-TEXT_FIELDS = ("company", "role", "hr_name", "hr_email", "location", "experience", "post_url", "post_text", "posted")
+TEXT_FIELDS = ("company", "role", "hr_name", "hr_email", "location", "experience", "post_url", "post_text", "posted",
+               "apply_url")
 
 
 def _clean(value):
@@ -90,7 +91,14 @@ def add_leads(items: list[dict], source: str = "manual") -> dict:
             lead["hr_email"] = None
         if lead["hr_name"] and not llm.name_fits_email(lead["hr_name"], lead["hr_email"]):
             lead["hr_name"] = None  # the email goes to someone else: greet with "Hi,"
-        if not lead["hr_email"]:
+        if not lead["hr_email"] and lead.get("apply_url"):  # a job board post: you apply on the site
+            lead["hr_email"] = ""
+            if lead.get("status") != "skipped":
+                fit = lead.get("fit_score")
+                lead["status"] = "apply" if fit is None or fit >= settings.min_fit_score else "skipped"
+                if lead["status"] == "skipped":
+                    lead["note"] = f"fit {fit} is under {settings.min_fit_score}: {lead.get('fit_reason') or ''}".strip(": ")
+        elif not lead["hr_email"]:
             report["rejected"].append({**_brief(lead), "reason": "no HR email in the post text"})
             continue
         with db.connect() as con:  # check again: the LLM may have found the email, or the batch repeats a post
@@ -121,16 +129,17 @@ def draft_for_lead(lead_id: int) -> dict:
             raise ValueError("this HR was already emailed: nothing to redraft")
         resume = db.resume_for(con, lead["resume_id"])
     draft = llm.draft_first_email(dict(lead), resume)  # the slow LLM call happens with no DB connection open
-    status = "approved" if _auto_ok(lead) else "draft"
+    # A job board post with no email gets a note to paste on the site: never sent, never auto-approved
+    kind, status = ("note", "draft") if lead["status"] == "apply" else ("first", "approved" if _auto_ok(lead) else "draft")
     with db.connect() as con:
         con.execute("DELETE FROM emails WHERE lead_id = ? AND status != 'sent'", (lead_id,))
-        email_id = db.add_email(con, lead_id, "first", draft.subject, draft.body, status)
+        email_id = db.add_email(con, lead_id, kind, draft.subject, draft.body, status)
     return {"lead_id": lead_id, "email_id": email_id, "status": status}
 
 
 def draft_all_new() -> dict:
     with db.connect() as con:
-        rows = con.execute("""SELECT id, fit_score FROM leads WHERE status = 'active'
+        rows = con.execute("""SELECT id, fit_score FROM leads WHERE status IN ('active', 'apply')
                               AND NOT EXISTS (SELECT 1 FROM emails WHERE lead_id = leads.id)""").fetchall()
     todo = [r["id"] for r in rows if r["fit_score"] is None or r["fit_score"] >= settings.min_fit_score]
 
@@ -179,6 +188,21 @@ def approve_all_drafts() -> int:
                               AND lead_id IN (SELECT id FROM leads WHERE status = 'active')""").rowcount
 
 
+def mark_applied(lead_id: int) -> None:
+    """You applied on the job board's site: the note counts as sent, so History and the repeat-job rule see it."""
+    with db.connect() as con:
+        lead = db.get_lead(con, lead_id)
+        if not lead or lead["status"] != "apply":
+            raise ValueError("only an Apply on site job can be marked applied")
+        note = con.execute("SELECT id FROM emails WHERE lead_id = ? AND kind = 'note' ORDER BY id DESC LIMIT 1",
+                           (lead_id,)).fetchone()
+        if note:
+            con.execute("UPDATE emails SET status = 'sent', sent_at = ? WHERE id = ?", (db.now(), note["id"]))
+        else:
+            db.add_email(con, lead_id, "note", "Applied on the site", "(applied without a note)", "sent")
+            con.execute("UPDATE emails SET sent_at = ? WHERE lead_id = ? AND kind = 'note'", (db.now(), lead_id))
+
+
 def skip_lead(lead_id: int, note: str | None) -> None:
     with db.connect() as con:
         db.set_lead_status(con, lead_id, "skipped", note or "skipped by you")
@@ -187,7 +211,9 @@ def skip_lead(lead_id: int, note: str | None) -> None:
 
 def restore_lead(lead_id: int) -> None:
     with db.connect() as con:
-        con.execute("UPDATE leads SET status = 'active', note = NULL WHERE id = ?", (lead_id,))
+        # a job board lead with no email goes back to Apply on site, not to the email queue
+        con.execute("""UPDATE leads SET status = CASE WHEN hr_email = '' THEN 'apply' ELSE 'active' END, note = NULL
+                       WHERE id = ?""", (lead_id,))
 
 
 def set_lead_resume(lead_id: int, resume_id: int | None) -> None:
@@ -280,7 +306,7 @@ def _send_approved() -> dict:
                         with db.connect() as con:
                             claimed = con.execute("""UPDATE emails SET status = 'sending', sent_at = ?
                                 WHERE id = ? AND status = 'approved'
-                                AND (SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND sent_at LIKE ?) < ?""",
+                                AND (SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND kind != 'note' AND sent_at LIKE ?) < ?""",
                                 (db.now(), e["id"], datetime.now().date().isoformat() + "%", settings.daily_limit or 10**9)).rowcount
                             full = bool(settings.daily_limit) and not claimed and db.sent_today(con) >= settings.daily_limit
                         if full:
@@ -413,7 +439,7 @@ def history() -> list[dict]:
         rows = [dict(r) for r in con.execute("""
             SELECT e.id, e.kind, e.subject, e.body, e.sent_at, e.attached,
                    l.id AS lead_id, l.company, l.role, l.hr_name, l.hr_email, l.status AS lead_status, l.note,
-                   l.post_url, l.location,
+                   l.post_url, l.location, l.source, l.apply_url,
                    (SELECT MAX(sent_at) FROM emails f WHERE f.lead_id = l.id AND f.kind = 'followup'
                     AND f.status = 'sent') AS followup_sent_at
             FROM emails e JOIN leads l ON l.id = e.lead_id
@@ -422,6 +448,8 @@ def history() -> list[dict]:
     for r in rows:
         if r["lead_status"] in ("replied", "bounced"):
             r["outcome"] = r["lead_status"]
+        elif r["kind"] == "note":
+            r["outcome"] = "applied_on_site"
         elif r["kind"] == "followup":
             r["outcome"] = "followed_up"
         elif r["followup_sent_at"]:
@@ -438,6 +466,8 @@ def history() -> list[dict]:
 def view_of(lead: dict) -> str:
     if lead["status"] == "replied":
         return "replied"
+    if lead["status"] == "apply":
+        return "sent" if lead["email_status"] == "sent" else "apply"
     if lead["status"] in ("skipped", "bounced"):
         return "skipped"
     return {"approved": "approved", "sending": "approved", "sent": "sent"}.get(lead["email_status"], "review")
@@ -453,6 +483,65 @@ def list_leads(view: str = "review") -> list[dict]:
     elif view == "sent":
         leads.sort(key=lambda l: l["email_sent_at"] or "", reverse=True)
     return leads
+
+
+BOARDS_STATE = {"running": False}
+
+# Every site the app collects from, for the page's Sources box: (key, name, link, how you apply, what it gives)
+SOURCES_INFO = [
+    ("linkedin", "LinkedIn hiring posts", "https://www.linkedin.com/search/results/content/?keywords=hiring%20node.js",
+     "email", "Recruiters' posts with an HR email in the text: emailed from your Gmail. Read in your Brave at night."),
+    ("hn", "Hacker News: Who is hiring?", "https://news.ycombinator.com/submitted?id=whoishiring",
+     "email", "A monthly thread of startup jobs; many posts give an email. Remote and India only."),
+    ("wellfound", "Wellfound", "https://wellfound.com/role/l/backend-engineer/india",
+     "apply", "Startup jobs in India and remote. No email: open the job, paste the note."),
+    ("yc", "YC Work at a Startup", "https://www.ycombinator.com/jobs/role/software-engineer/india",
+     "apply", "Y Combinator startups hiring in India or remote. No email: apply with your YC login."),
+]
+# Looked at, not added: shown on the page so you know why
+SOURCES_LATER = [
+    ("X (Twitter) hiring posts", "Often have an email, like LinkedIn; would be read in your Brave with your X login."),
+    ("Cutshort, Instahyre", "Indian startup jobs, but behind a login and applied to on the site."),
+    ("Remotive, We Work Remotely, RemoteOK", "Remote jobs, but nearly all limited to the US or Europe."),
+    ("Naukri", "Automating it breaks its terms and risks your account; posts rarely show an email."),
+]
+
+
+def sources_overview() -> dict:
+    """Per source: how many jobs it gave, how many were emailed, applied to on the site, or still to apply."""
+    with db.connect() as con:
+        rows = {r["source"]: dict(r) for r in con.execute("""
+            SELECT l.source,
+                   COUNT(*) AS jobs,
+                   SUM(EXISTS (SELECT 1 FROM emails e WHERE e.lead_id = l.id AND e.kind = 'first' AND e.status = 'sent')) AS emailed,
+                   SUM(EXISTS (SELECT 1 FROM emails e WHERE e.lead_id = l.id AND e.kind = 'note' AND e.status = 'sent')) AS applied,
+                   SUM(l.status = 'apply' AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.lead_id = l.id
+                       AND e.kind = 'note' AND e.status = 'sent')) AS to_apply
+            FROM leads l GROUP BY l.source""")}
+    boards_on = {b.strip() for b in settings.boards.split(",")}
+    night_on = bool(schedule().get("night"))
+    used = [{"key": k, "name": n, "url": u, "how": how, "about": about,
+             "on": night_on and (k == "linkedin" or k in boards_on),
+             **{c: (rows.get(k) or {}).get(c) or 0 for c in ("jobs", "emailed", "applied", "to_apply")}}
+            for k, n, u, how, about in SOURCES_INFO]
+    return {"used": used, "later": [{"name": n, "why": w} for n, w in SOURCES_LATER]}
+
+
+def _boards_summary():
+    from . import boards  # boards imports this module: import it late
+    return boards.last_summary()
+
+
+def collect_boards() -> dict:
+    """The page's "Job boards" button and the night job: read YC, Wellfound and Hacker News once."""
+    from . import boards
+    if BOARDS_STATE["running"]:
+        return {"message": "already reading the job boards"}
+    BOARDS_STATE["running"] = True
+    try:
+        return boards.collect()
+    finally:
+        BOARDS_STATE["running"] = False
 
 
 def schedule() -> dict:
@@ -482,6 +571,7 @@ def state() -> dict:
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
             "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
             "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(), "schedule": schedule(),
+            "last_boards": _boards_summary(), "boards_running": BOARDS_STATE["running"], "sources": sources_overview(),
             "same_hr_cooldown_days": settings.same_hr_cooldown_days,
             "same_job_cooldown_days": settings.same_job_cooldown_days,
             "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}

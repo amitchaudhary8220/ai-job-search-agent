@@ -86,6 +86,11 @@ class Settings:
     followup_days: int = field(default_factory=lambda: _int("FOLLOWUP_DAYS", 5))
     same_hr_cooldown_days: int = field(default_factory=lambda: _int("SAME_HR_COOLDOWN_DAYS", 30))
     # The same company + role (even from another recruiter or a new post link) is applied to once in this many days
+    # Job boards read by the night job besides LinkedIn (boards.py): yc, wellfound, hn
+    boards: str = field(default_factory=lambda: _env("BOARDS", "yc,wellfound,hn"))
+    boards_max_new: int = field(default_factory=lambda: _int("BOARDS_MAX_NEW", 15))       # new posts per board per run
+    boards_max_age_days: int = field(default_factory=lambda: _int("BOARDS_MAX_AGE_DAYS", 14))
+    boards_pause_seconds: float = 2.0                                                        # between requests to a site
     # Subject: "Application: <role> | <name>, <tagline>"
     subject_tagline: str = field(default_factory=lambda: _env("SUBJECT_TAGLINE", "3+ yrs Backend & GenAI"))
     same_job_cooldown_days: int = field(default_factory=lambda: _int("SAME_JOB_COOLDOWN_DAYS", 7))

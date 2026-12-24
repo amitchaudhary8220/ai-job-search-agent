@@ -120,7 +120,8 @@ class ResumeEdit(BaseModel):
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    # no-cache: the browser checks for a newer page each time, so an update shows without a hard refresh
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/state")
@@ -168,6 +169,21 @@ def collect(background: BackgroundTasks, range: str = "auto"):
         raise HTTPException(400, "already collecting")
     background.add_task(collector.collect, range)
     return {"started": True}
+
+
+@app.post("/api/boards/collect")
+def boards_collect(background: BackgroundTasks):
+    """Read YC, Wellfound and Hacker News now (a few minutes: Claude scores each new post)."""
+    if pipeline.BOARDS_STATE["running"]:
+        raise HTTPException(400, "already reading the job boards")
+    background.add_task(pipeline.collect_boards)
+    return {"started": True}
+
+
+@app.post("/api/leads/{lead_id}/applied")
+def applied(lead_id: int):
+    pipeline.mark_applied(lead_id)
+    return {"ok": True}
 
 
 # ---------- drafts + review ----------

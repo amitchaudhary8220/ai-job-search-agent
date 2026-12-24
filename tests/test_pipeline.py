@@ -37,7 +37,7 @@ def fake_analyze(text, resumes, posted=None):
 
 def fake_draft(lead, resume):
     return llm.EmailDraft(subject=f"{lead['role']} | Test Person",
-                          body=f"Hi {lead['hr_name'].split()[0]},\n\nShort email.\n\nBest regards,\nTest")
+                          body=f"Hi {(lead['hr_name'] or 'there').split()[0]},\n\nShort email.\n\nBest regards,\nTest")
 
 
 @pytest.fixture(autouse=True)
@@ -49,7 +49,8 @@ def isolated(tmp_path, monkeypatch):
                   send_gap_seconds=0, followup_days=5, same_hr_cooldown_days=30, min_fit_score=6,
                   auto_approve_min_fit=0, gmail_address="me@example.com", gmail_app_password="x",
                   sender_name="Test Person", sender_phone="+91 00000 00000", sender_linkedin="",
-                  mongodb_uri="")  # never reach the real Atlas from a test
+                  mongodb_uri="",  # never reach the real Atlas from a test
+                  boards="")       # ...or the real job boards (YC, Wellfound, Hacker News)
     for key, value in values.items():
         monkeypatch.setattr(settings, key, value)
     monkeypatch.setattr(llm, "analyze_post", fake_analyze)
@@ -491,3 +492,84 @@ def test_no_daily_cap_and_gmail_quota_stops_cleanly(smtp, monkeypatch):
         assert con.execute("SELECT COUNT(*) FROM emails WHERE status = 'approved'").fetchone()[0] == 1
     monkeypatch.setattr(pipeline.mailer, "build_message", real_build)
     assert len(pipeline.send_approved()["sent"]) == 1                  # the next send picks it up
+
+
+# ---------- job boards (canned pages: a test never reaches YC, Wellfound or Hacker News) ----------
+
+def test_board_filters_keep_india_and_open_remote_only():
+    from outreach import boards
+    ok = boards.location_ok
+    assert ok("Bengaluru, KA, IN") and ok("India / Remote (US)") and ok("Remote") and ok("Remote (Worldwide)")
+    assert ok("Noida") and not ok("Remote (US)") and not ok("San Francisco, CA, US") and not ok("London, England, GB")
+    assert not ok("New York, NY, US / Remote (US)") and not ok("in person, US")       # the word "in" is not India
+    assert boards.role_ok("Sr Backend Engineer - AI") and boards.role_ok("Founding Full Stack Engineer")
+    assert not boards.role_ok("Staff Backend Engineer") and not boards.role_ok("Content Marketer")
+    assert boards.role_ok("Acme | Backend Engineer, Designer, Sales | REMOTE", strict=False)
+    assert boards._unhide_emails("mail jobs [at] acme [dot] io now") == "mail jobs@acme.io now"
+    assert boards._unhide_emails("we work at a startup") == "we work at a startup"
+
+
+def test_boards_read_yc_wellfound_and_hn(monkeypatch):
+    import html as htmlmod, json as jsonmod
+    from outreach import boards
+    monkeypatch.setattr(settings, "boards_pause_seconds", 0)
+    job = lambda i, title, loc, age="3 days": {"id": i, "title": title, "url": f"/companies/x/jobs/{i}", "location": loc,
+        "role": "eng", "createdAt": age, "companyName": f"Co{i}", "companyBatchName": "W25", "companyOneLiner": "AI for X",
+        "minExperience": "3+ years", "type": "Full-time", "salaryRange": "₹30L - ₹50L", "visa": "US citizen/visa only",
+        "skills": ["Node.js"], "hiringManager": None}
+    yc_page = lambda jobs: f'<div data-page="{htmlmod.escape(jsonmod.dumps({"props": {"jobPostings": jobs}}))}"></div>'
+    wf_state = {"StartupResult:1": {"__typename": "StartupResult", "name": "Wf Co", "highConcept": "Payments",
+                                    "companySize": "SIZE_11_50", "highlightedJobListings": [{"__ref": "J:1"}, {"__ref": "J:2"}]},
+                "J:1": {"id": "11", "slug": "backend-engineer", "title": "Backend Engineer", "locationNames": ["Bengaluru"],
+                        "remote": False, "acceptedRemoteLocationNames": [], "liveStartAt": 0, "jobType": "full-time"},
+                "J:2": {"id": "12", "slug": "backend", "title": "Backend Engineer", "locationNames": [], "remote": True,
+                        "acceptedRemoteLocationNames": ["United States"], "liveStartAt": 0}}
+    wf_page = '<script id="__NEXT_DATA__">' + jsonmod.dumps({"props": {"pageProps": {"apolloState": {"data": wf_state}}}}) + "</script>"
+    hn_story = {"hits": [{"title": "Ask HN: Who is hiring? (December 2026)", "objectID": "900"}]}
+    hn_thread = {"children": [
+        {"id": 901, "created_at_i": 4102444800, "text": "Acme | Backend Engineer (Node.js) | REMOTE<p>Email jobs [at] acme [dot] io"},
+        {"id": 902, "created_at_i": 4102444800, "text": "Beta | Backend Engineer | REMOTE (US)<p>jobs@beta.io"}]}
+    pages = {
+        "software-engineer/india": yc_page([job(1, "Founding Backend Engineer", "Bengaluru, KA, IN"),
+                                            job(2, "Senior SDR", "India"), job(3, "Backend Engineer", "Remote (US)"),
+                                            job(4, "Backend Engineer", "Noida", age="about 2 months")]),
+        "software-engineer/remote": yc_page([job(5, "Full Stack Engineer", "Remote")]),
+        "search_by_date": jsonmod.dumps(hn_story), "items/900": jsonmod.dumps(hn_thread),
+    }
+    monkeypatch.setattr(boards, "_get", lambda url: next((v for k, v in pages.items() if k in url), wf_page))
+    monkeypatch.setattr(boards.time, "time", lambda: 0)       # Wellfound's liveStartAt 0 = posted "now"
+    yc = boards.yc()
+    assert [p["company"] for p in yc] == ["Co1", "Co5"]                   # SDR, US-only remote and 2-month-old are out
+    assert "Visa" not in yc[0]["post_text"] and yc[0]["apply_url"].endswith("/jobs/1")
+    wf = boards.wellfound()
+    assert [p["post_url"] for p in wf] == ["https://wellfound.com/jobs/11-backend-engineer"]   # US-only remote is out
+    monkeypatch.setattr(boards.time, "time", __import__("time").time)
+    hn = boards.hn()
+    assert len(hn) == 1 and "jobs@acme.io" in hn[0]["post_text"]
+
+
+def test_apply_on_site_lead_gets_a_note_never_an_email(smtp):
+    report = pipeline.add_leads([{"company": "Gamma AI", "role": "Backend Engineer", "post_text": "YC job: Backend Engineer at Gamma AI",
+                                  "post_url": "https://www.ycombinator.com/companies/gamma/jobs/1",
+                                  "apply_url": "https://www.ycombinator.com/companies/gamma/jobs/1"}], source="yc")
+    lead_id = report["added"][0]["id"]
+    assert report["added"][0]["status"] == "apply"
+    pipeline.draft_all_new()
+    assert pipeline.approve_all_drafts() == 0                             # a note is never approved for sending
+    assert pipeline.send_approved()["sent"] == [] and smtp.messages == []
+    [lead] = pipeline.list_leads("apply")
+    assert lead["kind"] == "note" and lead["email_status"] == "draft" and lead["apply_url"].endswith("/jobs/1")
+
+    pipeline.mark_applied(lead_id)
+    assert pipeline.list_leads("apply") == []
+    [row] = pipeline.history()
+    assert row["outcome"] == "applied_on_site" and row["company"] == "Gamma AI"
+    assert pipeline.send_plan()["room_today"] == settings.daily_limit       # a note is not a Gmail email
+    again = pipeline.add_leads([{"company": "Gamma AI Pvt Ltd", "role": "Backend Engineers", "post_text": "same job, new link",
+                                 "post_url": "https://wellfound.com/jobs/77", "apply_url": "https://wellfound.com/jobs/77"}], "wellfound")
+    assert again["added"] == [] and again["duplicates"]                    # applied this week: not again
+
+    pipeline.skip_lead(lead_id, None)
+    pipeline.restore_lead(lead_id)
+    with db.connect() as con:
+        assert db.get_lead(con, lead_id)["status"] == "apply"              # back to Apply on site, not the email queue

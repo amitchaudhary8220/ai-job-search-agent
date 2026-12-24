@@ -64,7 +64,7 @@ CREATE INDEX IF NOT EXISTS emails_lead ON emails(lead_id);
 
 LEAD_COLUMNS = ("company", "role", "hr_name", "hr_email", "location", "experience", "post_url",
                 "post_text", "posted", "source", "fit_score", "fit_reason", "red_flags", "resume_id",
-                "status", "note")
+                "status", "note", "apply_url")
 
 
 def now() -> str:
@@ -93,6 +93,9 @@ def init() -> None:
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")  # the UI can read while a send is writing
         con.executescript(SCHEMA)
+        # Added for job boards (YC, Wellfound): where you apply when the post has no email
+        if "apply_url" not in [r[1] for r in con.execute("PRAGMA table_info(leads)")]:
+            con.execute("ALTER TABLE leads ADD COLUMN apply_url TEXT")
         # A send that was interrupted (Mac slept, process killed) left "sending": it may or may not have gone out.
         con.execute("""UPDATE emails SET status = 'failed', error = 'interrupted while sending: check Gmail Sent before approving again'
                        WHERE status = 'sending' AND sent_at < ?""",
@@ -150,8 +153,8 @@ def find_duplicate(con, post_url: str | None, hr_email: str | None,
         row = con.execute("SELECT * FROM leads WHERE post_url = ?", (post_url,)).fetchone()
         if row:
             return row
-    if not hr_email:
-        return None
+    if not hr_email:  # a job board post you apply to on the site: only the same-job check applies
+        return recent_same_job(con, company, role) if company and role else None
     cutoff = days_ago(settings.same_hr_cooldown_days)
     row = con.execute(
         """SELECT * FROM leads WHERE lower(hr_email) = lower(?) AND status != 'skipped'
@@ -193,7 +196,8 @@ def recent_same_job(con, company: str | None, role: str | None, exclude_lead: in
     cutoff = days_ago(settings.same_job_cooldown_days)
     rows = con.execute("""
         SELECT l.id, l.company, l.role, l.status, l.created_at,
-               (SELECT MAX(sent_at) FROM emails WHERE lead_id = l.id AND kind = 'first' AND status = 'sent') AS sent_at
+               (SELECT MAX(sent_at) FROM emails WHERE lead_id = l.id AND kind IN ('first', 'note')
+                AND status = 'sent') AS sent_at
         FROM leads l WHERE l.id != ? ORDER BY l.id DESC""", (exclude_lead or 0,)).fetchall()
     for r in rows:
         when = r["sent_at"] if sent_only else max(r["created_at"], r["sent_at"] or "")
@@ -251,8 +255,8 @@ def emails_for(con, lead_id: int) -> list[sqlite3.Row]:
 
 def sent_today(con) -> int:
     today = datetime.now().date().isoformat()
-    return con.execute("SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND sent_at LIKE ?",
-                       (today + "%",)).fetchone()[0]
+    return con.execute("""SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND kind != 'note'
+                          AND sent_at LIKE ?""", (today + "%",)).fetchone()[0]  # notes go via a site, not Gmail
 
 
 def last_sent_to(con, hr_email: str, exclude_lead: int) -> sqlite3.Row | None:

@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--range", default="auto", choices=["auto", *collector.RANGES])
     sub.choices["night"].add_argument("--force", action="store_true", help="run even outside the night window")
-    for name in ("draft", "followups", "send", "sync", "status"):
+    for name in ("draft", "followups", "send", "sync", "status", "boards"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
 
@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> None:
         result = pipeline.draft_followups()
     elif args.cmd == "sync":
         result = mongo_sync.sync()
+    elif args.cmd == "boards":
+        result = pipeline.collect_boards()
     elif args.cmd == "send":
         result = pipeline.send_approved()
     else:
