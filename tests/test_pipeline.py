@@ -448,3 +448,18 @@ def test_same_company_and_role_is_applied_to_once_a_week(smtp):
     with db.connect() as con:
         skipped = con.execute("SELECT status, note FROM leads WHERE hr_email = 'talent@hirefast.example'").fetchone()
     assert skipped["status"] == "skipped" and "already applied" in skipped["note"]
+
+
+def test_two_sends_at_once_keep_the_daily_limit(smtp, monkeypatch):
+    """24 Dec: the page's Send button and the send command ran together and sent 16 with a limit of 15."""
+    monkeypatch.setattr(settings, "daily_limit", 1)
+    pipeline.add_leads([{"post_text": POST}, {"post_text": POST_2}])
+    pipeline.draft_all_new()
+    pipeline.approve_all_drafts()
+    plan_room = pipeline.send_plan()["room_today"]
+    assert plan_room == 1
+    real_plan = pipeline.send_plan
+    monkeypatch.setattr(pipeline, "send_plan", lambda: {**real_plan(), "count": 2})  # a send that planned before the other one sent
+    result = pipeline._send_approved()
+    assert len(smtp.messages) == 1 and len(result["sent"]) == 1
+    assert "daily limit of 1 reached" in result["message"]

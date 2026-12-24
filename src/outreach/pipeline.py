@@ -17,6 +17,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 from . import db, llm, mailer
@@ -270,9 +271,16 @@ def _send_approved() -> dict:
                         out["files"].append(str(mailer.write_eml(msg, f"{e['id']}-{slug}")))
                     else:
                         # Claim it first: if another process (the 09:00 send job, or the page) took it, skip it.
+                        # The daily limit is checked in the same statement, so two sends at once can't pass it together.
                         with db.connect() as con:
                             claimed = con.execute("""UPDATE emails SET status = 'sending', sent_at = ?
-                                                     WHERE id = ? AND status = 'approved'""", (db.now(), e["id"])).rowcount
+                                WHERE id = ? AND status = 'approved'
+                                AND (SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND sent_at LIKE ?) < ?""",
+                                (db.now(), e["id"], datetime.now().date().isoformat() + "%", settings.daily_limit)).rowcount
+                            full = not claimed and db.sent_today(con) >= settings.daily_limit
+                        if full:
+                            out["message"] = f"daily limit of {settings.daily_limit} reached: the rest go out tomorrow"
+                            break
                         if not claimed:
                             continue
                         smtp.send(msg)

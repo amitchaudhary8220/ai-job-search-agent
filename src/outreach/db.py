@@ -251,7 +251,7 @@ def emails_for(con, lead_id: int) -> list[sqlite3.Row]:
 
 def sent_today(con) -> int:
     today = datetime.now().date().isoformat()
-    return con.execute("SELECT COUNT(*) FROM emails WHERE status = 'sent' AND sent_at LIKE ?",
+    return con.execute("SELECT COUNT(*) FROM emails WHERE status IN ('sent', 'sending') AND sent_at LIKE ?",
                        (today + "%",)).fetchone()[0]
 
 
