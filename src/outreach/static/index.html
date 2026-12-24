@@ -142,6 +142,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .sources .off{font-size:12px;color:var(--bad)}
 .sources .about,.later li{color:var(--muted);font-size:13px}
 .sources .nums{font-size:13px;font-variant-numeric:tabular-nums}
+.sources .last{font-size:13px;color:var(--muted)}.sources .last.bad{color:var(--bad)}
 .later{margin-top:12px;font-size:13px}
 .later summary{cursor:pointer;color:var(--muted)}
 .later ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px}
@@ -227,7 +228,7 @@ const VIEWS = [["review", "To review"], ["approved", "Approved"], ["apply", "App
 const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", csv: "CSV", manual: "added by you"};
 // The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
 const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
-let view = fromHash(), state = null, poll = null, wasRunning = null, lastSig = "", sentRows = [];
+let view = fromHash(), state = null, poll = null, wasRunning = null, wasBoards = false, lastSig = "", sentRows = [];
 const openRows = new Set();
 const edits = new Map();  // email id -> {subject, body} you typed but have not saved: survives every redraw
 const $ = (id) => document.getElementById(id);
@@ -246,11 +247,11 @@ async function api(path, opts = {}) {
 const post = (path, body) => api(path, {method: "POST", body: body === undefined ? undefined : JSON.stringify(body)});
 const patch = (path, body) => api(path, {method: "PATCH", body: JSON.stringify(body)});
 
-function say(text, isError = false) {
+function say(text, isError = false, ms = 0) {
   const t = document.createElement("div");
   t.className = "toast" + (isError ? " error" : ""); t.textContent = text;
   $("toasts").append(t);
-  setTimeout(() => t.remove(), isError ? 9000 : 6000);
+  setTimeout(() => t.remove(), ms || (isError ? 9000 : 6000));
 }
 
 async function run(button, label, fn) {
@@ -296,11 +297,20 @@ function renderHeader(s) {
       .filter(([n], i) => n || i === 0).map(([n, w]) => `${n} ${w}`).join(" · ");
     return `<li><span class="name"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>
       <span class="tag ${x.how}">${x.how === "email" ? "sends email" : "apply on site"}</span>${x.on ? "" : '<span class="off">off</span>'}</span>
-      <span class="about">${esc(x.about)}</span><span class="nums">${esc(nums)}</span></li>`;
+      <span class="about">${esc(x.about)}</span><span class="nums">${esc(nums)}</span>${lastRun(s, x.key)}</li>`;
   }).join("");
+  function lastRun(s, key) {
+    const r = s.last_boards && s.last_boards.sites && s.last_boards.sites[key];
+    if (!r) return "";
+    return `<span class="last${r.error ? " bad" : ""}">Last run ${esc(when(s.last_boards.at))}: ${esc(r.text.replace(/^[^:]+: /, ""))}</span>`;
+  }
   $("sourcesLater").innerHTML = s.sources.later.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join("");
   const lb = s.last_boards;
-  if (lb) $("lastCollect").innerHTML += `<br>Last job boards run ${esc(when(lb.at))}: ${esc(lb.text)}`;
+  if (lb) {
+    const added = Object.values(lb.sites || {}).reduce((n, r) => n + (r.added || 0), 0);
+    $("lastCollect").innerHTML += `<br>Last job boards run ${esc(when(lb.at))}: ` +
+      (lb.sites ? `${added ? `${added} new job(s)` : "nothing new"}, each site's result is under Sources` : esc(lb.text));
+  }
   $("limits").textContent = `${s.daily_limit ? `At most ${s.daily_limit} emails a day` : "No daily cap of your own (Gmail allows about 500 a day)"}; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
 }
 
@@ -316,14 +326,16 @@ function renderTools(s) {
     $("progressText").textContent = `Claude is reading LinkedIn in its own Brave tab: started ${clock(s.collect.started)}, ${mins} min so far. It usually takes 3 to 6 minutes.`;
     $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
   } else if (s.boards_running) {
-    $("progressText").textContent = "Reading YC, Wellfound and Hacker News; Claude then scores each new job and writes its email or note. A few minutes.";
+    $("progressText").textContent = `Job boards: ${s.boards_step || "starting..."} Claude scores each new job and writes its email or note; a few minutes in all.`;
     $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
   } else if (s.send.running) {
     $("progressText").textContent = `Sending ${s.send.done} of ${s.send.total}${s.send.last ? `: ${s.send.last}` : ""}`;
     $("track").className = "track"; $("track").firstElementChild.style.width = `${100 * s.send.done / Math.max(1, s.send.total)}%`;
   }
-  if (wasRunning && !running) say(s.collect.last && !s.send.total ? s.collect.last : `Done. ${s.send.last || ""}`);
-  wasRunning = running;
+  const other = s.collect.running || s.send.running;
+  if (wasRunning && !other) say(s.collect.last && !s.send.total ? s.collect.last : `Done. ${s.send.last || ""}`);
+  if (wasBoards && !s.boards_running) say(`Job boards: ${s.last_boards ? s.last_boards.text : "done"}.`, false, 15000);
+  wasRunning = other; wasBoards = s.boards_running;
   if (running && !poll) poll = setInterval(() => refresh().catch(() => {}), 3000);
   if (!running && poll) { clearInterval(poll); poll = null; }
 }
@@ -377,7 +389,8 @@ function card(l) {
       <input data-f="subject" type="hidden" value="${esc(mine ? mine.subject : l.subject)}">
       <textarea data-f="body" rows="${Math.min(20, body.split("\n").length + 2)}" aria-label="Note">${esc(body)}</textarea>
       <div class="row">
-        ${openJob}<button data-act="copy">Copy note</button><button class="good" data-act="applied">Mark applied</button>
+        ${openJob.replace('class="btn primary"', 'class="btn primary" data-open="copy" title="Copies the note, then opens the job: press ⌘V in its message box"').replace("Open and apply ↗", "Copy note &amp; open job ↗")}
+        <button data-act="copy">Copy again</button><button class="good" data-act="applied">Mark applied</button>
         <button data-act="save" ${mine ? "" : "disabled"}>Save edits</button><button data-act="draft">Rewrite</button>
         <span class="grow"></span><button class="ghost" data-act="skip">Skip this job</button>
       </div></div>`;
@@ -535,6 +548,16 @@ $("list").addEventListener("click", async (e) => {
   if (row && !e.target.closest("a")) {  // History: click a row to read the email that went out
     const id = Number(row.dataset.id), body = document.querySelector(`tr.b[data-for="${id}"]`);
     body.hidden = !body.hidden; body.hidden ? openRows.delete(id) : openRows.add(id);
+    return;
+  }
+  const open = e.target.closest("a[data-open]");
+  if (open) {  // copy the note first (the page must still have focus), then open the job in a new tab
+    e.preventDefault();
+    try {
+      await navigator.clipboard.writeText(open.closest(".card").querySelector('[data-f="body"]').value);
+      say("Note copied: on the job page, click the message box and press ⌘V. Then come back and click Mark applied.", false, 9000);
+    } catch { say("Could not copy the note: use Copy again.", true); }
+    window.open(open.href, "_blank", "noopener");
     return;
   }
   const btn = e.target.closest("button[data-act]"); if (!btn) return;

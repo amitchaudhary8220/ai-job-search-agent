@@ -206,16 +206,25 @@ SOURCES = {"yc": yc, "wellfound": wellfound, "hn": hn}
 DETAILS = {"yc": yc_detail}
 
 
+LABELS = {"yc": "YC", "wellfound": "Wellfound", "hn": "Hacker News"}
+
+
+def _step(text: str) -> None:
+    pipeline.BOARDS_STATE["step"] = text  # shown on the page while the run goes
+
+
 def collect() -> dict:
     """Read each board in BOARDS (.env), keep new matching posts (at most BOARDS_MAX_NEW per board), score them,
-    and write the emails / notes. Returns what happened per board."""
-    out = {}
-    for name in [b.strip() for b in settings.boards.split(",") if b.strip() in SOURCES]:
+    and write the emails / notes. Returns, per board, what it gave and what became of each new job."""
+    out, added_ids = {}, {}
+    names = [b.strip() for b in settings.boards.split(",") if b.strip() in SOURCES]
+    for name in names:
+        _step(f"Reading {LABELS[name]}...")
         try:
             found = SOURCES[name]()
             with db.connect() as con:
-                new = [p for p in found if not con.execute("SELECT 1 FROM leads WHERE post_url = ?", (p["post_url"],)).fetchone()]
-            new = new[: settings.boards_max_new]
+                unseen = [p for p in found if not con.execute("SELECT 1 FROM leads WHERE post_url = ?", (p["post_url"],)).fetchone()]
+            new = unseen[: settings.boards_max_new]
             for p in new:
                 if p.pop("_detail", None) and name in DETAILS:
                     try:
@@ -223,26 +232,63 @@ def collect() -> dict:
                     except Exception:  # noqa: BLE001  the listing alone is still worth scoring
                         pass
                     _pause()
+            if new:
+                _step(f"Claude is scoring {len(new)} new {LABELS[name]} job(s)...")
             report = pipeline.add_leads(new, source=name)
-            out[name] = {"found": len(found), "new": len(new), "added": len(report["added"]),
+            added_ids[name] = [a["id"] for a in report["added"]]
+            out[name] = {"found": len(found), "seen": len(found) - len(unseen), "new": len(new),
+                         "later": len(unseen) - len(new), "added": len(report["added"]),
                          "duplicates": len(report["duplicates"]), "rejected": len(report["rejected"])}
         except Exception as e:  # noqa: BLE001  one board down must not stop the others
             out[name] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+    if any(added_ids.values()):
+        _step("Claude is writing the emails and notes...")
     out["drafts"] = pipeline.draft_all_new()
+    _outcomes(out, added_ids)
     save_summary(out)
     return out
 
 
+def _outcomes(out: dict, added_ids: dict) -> None:
+    """What became of each new job: an email (to review or approved for 09:00), a note to apply on the site, or Skipped."""
+    with db.connect() as con:
+        for name, ids in added_ids.items():
+            r = out[name]
+            r.update(to_apply=0, to_review=0, approved=0, skipped=0)
+            for lead_id in ids:
+                row = con.execute("""SELECT l.status, (SELECT e.status FROM emails e WHERE e.lead_id = l.id
+                                         ORDER BY e.id DESC LIMIT 1) AS email FROM leads l WHERE l.id = ?""", (lead_id,)).fetchone()
+                if not row:
+                    continue
+                key = {"apply": "to_apply", "skipped": "skipped"}.get(row["status"]) or \
+                    ("approved" if row["email"] == "approved" else "to_review")
+                r[key] += 1
+
+
+def _site_text(name: str, r: dict) -> str:
+    label = LABELS.get(name, name)
+    if "error" in r:
+        return f"{label}: could not read the site ({r['error']})"
+    if not r["found"]:
+        return f"{label}: no jobs for your roles in India or remote right now"
+    if not r["added"]:
+        if r["seen"] == r["found"]:
+            return f"{label}: nothing new ({r['found']} matching, all seen before)"
+        why = [f"{n} {w}" for n, w in ((r["seen"], "seen before"), (r["duplicates"], "the same job as one you have"),
+                                       (r["rejected"], "with no email or apply link")) if n]
+        return f"{label}: nothing new ({r['found']} matching: {', '.join(why)})"
+    parts = [f"{r[k]} {w}" for k, w in (("approved", "emails approved for 09:00"), ("to_review", "emails to review"),
+                                         ("to_apply", "to apply on the site"), ("skipped", "weak matches skipped")) if r.get(k)]
+    more = f"; {r['later']} more next run" if r.get("later") else ""
+    return f"{label}: {r['added']} new of {r['found']} matching ({', '.join(parts) or 'added'}){more}"
+
+
 def save_summary(out: dict) -> None:
-    parts = []
-    for name, r in out.items():
-        if name == "drafts":
-            continue
-        label = {"yc": "YC", "wellfound": "Wellfound", "hn": "Hacker News"}.get(name, name)
-        parts.append(f"{label}: {r['error']}" if "error" in r else f"{label}: {r['added']} new of {r['found']} matching")
+    sites = {name: {**r, "text": _site_text(name, r)} for name, r in out.items() if name != "drafts"}
     path = settings.db_path.parent / SUMMARY_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"at": db.now(), "text": "; ".join(parts) or "no boards set (BOARDS in .env)"}))
+    path.write_text(json.dumps({"at": db.now(), "sites": sites,
+                                "text": "; ".join(x["text"] for x in sites.values()) or "no boards set (BOARDS in .env)"}))
 
 
 def last_summary() -> dict | None:

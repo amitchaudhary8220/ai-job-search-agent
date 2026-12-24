@@ -544,11 +544,11 @@ def collect_boards() -> dict:
     from . import boards
     if BOARDS_STATE["running"]:
         return {"message": "already reading the job boards"}
-    BOARDS_STATE["running"] = True
+    BOARDS_STATE.update(running=True, step="Starting...")
     try:
         return boards.collect()
     finally:
-        BOARDS_STATE["running"] = False
+        BOARDS_STATE.update(running=False, step="")
 
 
 def schedule() -> dict:
@@ -578,7 +578,7 @@ def state() -> dict:
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
             "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
             "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(), "schedule": schedule(),
-            "last_boards": _boards_summary(), "boards_running": BOARDS_STATE["running"], "sources": sources_overview(),
+            "last_boards": _boards_summary(), "boards_running": BOARDS_STATE["running"], "boards_step": BOARDS_STATE.get("step", ""), "sources": sources_overview(),
             "same_hr_cooldown_days": settings.same_hr_cooldown_days,
             "same_job_cooldown_days": settings.same_job_cooldown_days,
             "resumes": [dict(r, missing=not Path(r["path"]).is_file()) for r in resumes]}

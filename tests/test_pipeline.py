@@ -596,3 +596,34 @@ def test_a_weak_match_goes_to_skipped_with_the_reason(monkeypatch):
     assert [r["status"] for r in rows] == ["skipped", "skipped"]
     assert all(r["note"].startswith("fit 2 is under 6: a sales role") for r in rows)
     assert pipeline.draft_all_new()["drafted"] == 0 and pipeline.list_leads("review") == []
+
+
+def test_job_boards_run_says_what_each_site_gave(monkeypatch):
+    from outreach import boards
+    acme = {"company": "Acme", "role": "Backend Engineer", "post_text": "Acme is hiring a Backend Engineer, Noida",
+            "post_url": "https://wellfound.com/jobs/1", "apply_url": "https://wellfound.com/jobs/1"}
+    seen = {"company": "Beta", "role": "Backend Engineer", "post_text": "Beta, Backend Engineer. Write to jobs@beta.io",
+            "post_url": "https://news.ycombinator.com/item?id=2"}
+    pipeline.add_leads([dict(seen)], "hn")                                  # already in the app from an earlier run
+
+    def down():
+        raise OSError("HTTP Error 403")
+    monkeypatch.setattr(boards, "SOURCES", {"yc": lambda: [], "wellfound": lambda: [dict(acme)],
+                                            "hn": lambda: [dict(seen)], "down": down})
+    monkeypatch.setattr(boards, "LABELS", {**boards.LABELS, "down": "Down"})
+    monkeypatch.setattr(settings, "boards", "yc,wellfound,hn,down")
+    pipeline.collect_boards()
+
+    s = pipeline.state()
+    sites = s["last_boards"]["sites"]
+    assert sites["yc"]["text"] == "YC: no jobs for your roles in India or remote right now"
+    assert sites["wellfound"]["text"] == "Wellfound: 1 new of 1 matching (1 to apply on the site)"
+    assert sites["hn"]["text"] == "Hacker News: nothing new (1 matching, all seen before)"
+    assert sites["down"]["text"].startswith("Down: could not read the site (OSError: HTTP Error 403")
+    assert not s["boards_running"] and s["boards_step"] == ""
+
+
+def test_nothing_new_says_why():
+    from outreach import boards
+    r = {"found": 25, "seen": 24, "new": 1, "later": 0, "added": 0, "duplicates": 1, "rejected": 0}
+    assert boards._site_text("wellfound", r) == "Wellfound: nothing new (25 matching: 24 seen before, 1 the same job as one you have)"
