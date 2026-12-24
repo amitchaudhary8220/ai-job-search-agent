@@ -20,7 +20,7 @@ morning  you         open http://job-outreach.localhost, edit / approve / skip (
 2. **Gmail App Password**: Google Account → Security → 2-Step Verification → App passwords → create one,
    paste it as `GMAIL_APP_PASSWORD` in `.env`. Never your real Google password.
 3. Check `profile.md`: it is the **only** source of facts for your emails. Add your notice period.
-4. `make run`, open http://job-outreach.localhost:8765, and under **Resumes** add your other versions (GenAI, Backend,
+4. `make run`, open http://job-outreach.localhost, and under **Resumes** add your other versions (GenAI, Backend,
    Full-stack...) with a "use for" line each.
 5. Try it in dry run (`DRY_RUN=true`, the default): emails are written to `data/outbox/*.eml` (double-click to
    open in Mail) and nothing is sent. When the drafts look right, set `DRY_RUN=false` and restart.
