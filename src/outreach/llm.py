@@ -230,8 +230,10 @@ How to fill it:
   the summarizer with LLM evals for data, analytics or quality work. One sentence, at most 22 words, no tool list.
   If nothing fits better, write exactly "I also build GenAI features with LLM tool calling and RAG."
   If the job does ask for AI, delete it: the GenAI add-ons say more.
-- <ADD-ONS>: what the post stresses most, matched to the menu: at most 2 add-ons, best match first, ONE short
-  sentence each: what you built and its number. Name a tool only when the post names it (an AI job naming
+- <ADD-ONS>: what the post stresses most, matched to the menu: at most 2 add-ons, best match first, ONE sentence
+  each that a reader understands on its own: what the thing is in plain words, what you did, then the result as
+  before -> after ("I built the platform's streamed export pipeline, which cut 1.1M-row exports from 10-15 minutes
+  to about 2.5."). Never a bare number with no context, and never "X went from ... where ..." phrasing. Name a tool only when the post names it (an AI job naming
   LangChain or RAG keeps those); no bracketed implementation details like "(MongoDB aggregation cursor to
   Google Cloud Storage)". E.g. "I built ..." or "On the GenAI side, I ...". An AI / LLM job gets the GenAI
   and RAG ones; a plain backend job gets none of them. If nothing on the menu matches, delete the paragraph.
