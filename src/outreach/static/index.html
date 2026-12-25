@@ -390,7 +390,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
     </div>
     <div class="explore-sec">
       <h2>Top tech and AI firms</h2>
-      <p>Where they are, and the kind of company (my labels), from general knowledge; each careers page has the current openings. <span id="firmCount"></span> "In your feed" counts jobs from that firm the app has collected.</p>
+      <p>Where they are, and the kind of company (my labels), from general knowledge; each careers page has the current openings. "In your feed" counts jobs from that firm the app has collected. <b id="firmCount"></b></p>
       <div class="row" style="align-items:flex-start;margin-bottom:16px"><div class="chips2 grow" id="firmKinds" style="margin:0"></div>
         <select id="firmSector" aria-label="Sector" style="width:auto;font-size:14px;min-height:34px;padding:0 10px"></select></div>
       <div class="sites" id="firms"></div>
@@ -835,7 +835,7 @@ async function renderExplore(force) {
   const sectors = [...new Set(d.firms.map((x) => x.sector))].sort();
   $("firmSector").innerHTML = `<option value="">All sectors</option>` + sectors.map((x) => `<option ${x === firmSector ? "selected" : ""}>${esc(x)}</option>`).join("");
   const shown = d.firms.filter((x) => (firmKind === "All" || x.kind === firmKind || x.tags.includes(firmKind)) && (!firmSector || x.sector === firmSector));
-  $("firmCount").textContent = `${shown.length} of ${d.firms.length}`;
+  $("firmCount").textContent = `Showing ${shown.length} of ${d.firms.length}.`;
   $("firms").innerHTML = shown.length ? "" : '<p class="muted">No firm matches both filters.</p>';
   $("firms").innerHTML += shown.map((x) => `
     <div class="site firm">
