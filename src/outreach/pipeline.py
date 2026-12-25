@@ -361,10 +361,13 @@ def check_replies() -> dict:
                    (SELECT message_id FROM emails WHERE lead_id = l.id AND kind = 'first' AND status = 'sent') AS mid
             FROM leads l JOIN emails e ON e.lead_id = l.id AND e.status = 'sent'
             WHERE l.status = 'active' GROUP BY l.id""").fetchall()
+        # replies found by an earlier check (or the night job): not looked for again, but worth showing
+        earlier = [f"{r['company']} <{r['hr_email']}>" for r in con.execute(
+            "SELECT company, hr_email FROM leads WHERE status = 'replied' ORDER BY id")]
     if not rows:
-        return {"replied": [], "bounced": []}
+        return {"replied": [], "bounced": [], "earlier": earlier}
     news = mailer.find_replies([(r["hr_email"], r["first_sent"], r["mid"]) for r in rows])
-    out = {"replied": [], "bounced": []}
+    out = {"replied": [], "bounced": [], "earlier": earlier}
     with db.connect() as con:
         for r in rows:
             kind = news.get(r["hr_email"].lower())

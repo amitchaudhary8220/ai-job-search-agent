@@ -239,6 +239,8 @@ def test_replied_lead_gets_no_followup(smtp, monkeypatch):
     monkeypatch.setattr(mailer, "find_replies", lambda checks: {"priya.hr@acmelabs.example": "replied"})
     assert pipeline.draft_followups()["drafted"] == 0
     assert [l["company"] for l in pipeline.list_leads("replied")] == ["Acme Labs"]
+    again = pipeline.check_replies()  # a second check finds nothing new, but still names the earlier reply
+    assert again["replied"] == [] and again["earlier"] == ["Acme Labs <priya.hr@acmelabs.example>"]
 
 
 def test_history_lists_every_sent_email(smtp):

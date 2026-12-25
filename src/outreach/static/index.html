@@ -1340,7 +1340,10 @@ $("btnSend").onclick = (e) => run(e.target, "Starting...", async () => {
 
 $("btnReplies").onclick = (e) => run(e.target, "Checking Gmail...", async () => {
   const r = await post("/api/replies/check");
-  say(r.message || `Replies: ${r.replied.length ? r.replied.join(", ") : "none"}. Bounced: ${r.bounced.length ? r.bounced.join(", ") : "none"}.`);
+  const names = (xs) => xs.map((x) => x.split(" <")[0]).join(", ");
+  say(r.message || [r.replied.length ? `New replies: ${names(r.replied)}.` : "No new replies since the last check.",
+    r.bounced.length ? `Bounced: ${names(r.bounced)}.` : "",
+    (r.earlier || []).length ? `Already replied: ${names(r.earlier)} (marked replied in History).` : ""].filter(Boolean).join(" "), false, 12000);
 });
 
 $("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {
