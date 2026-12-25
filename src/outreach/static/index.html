@@ -1140,14 +1140,25 @@ async function approveAll(button) {
 // ---- History: every email that went out, newest first ----
 // ---- Replies: what HRs wrote back, and your answer ----
 const replyEdits = new Map();  // reply id -> the answer you typed but have not saved
+// Status filter: works on what is already loaded, so it never calls Claude or Gmail
+const REPLY_FILTERS = [["all", "All", () => true], ["new", "Needs an answer", (r) => r.status === "new"],
+  ["sent", "Answered", (r) => r.status === "sent"], ["auto", "Automatic", (r) => r.status === "done" && r.auto],
+  ["done", "No answer needed", (r) => r.status === "done" && !r.auto]];
+let replyFilter = "all", allReplies = [];
 async function loadReplies(force) {
-  const rs = await api("/api/replies");
-  const sig = "replies" + JSON.stringify(rs.map((r) => [r.id, r.status, r.draft, r.error]));
+  allReplies = await api("/api/replies");
+  const rs = allReplies.filter(REPLY_FILTERS.find((f) => f[0] === replyFilter)[2]);
+  const sig = "replies" + replyFilter + JSON.stringify(allReplies.map((r) => [r.id, r.status, r.draft, r.error]));
   if (!force && sig === lastSig && $("list").firstElementChild) return;
   if (!force && $("list").contains(document.activeElement) && document.activeElement.dataset.r) return;  // you are typing
   lastSig = sig;
-  $("list").innerHTML = rs.length ? `<div class="cards">${rs.map(replyCard).join("")}</div>`
-    : `<div class="empty"><b>No replies yet</b>When an HR writes back, their message shows here with a short answer ready to edit and send. Check replies looks now; the night run checks too.</div>`;
+  const chips = allReplies.length ? `<div class="chips2" id="replyFilters">${REPLY_FILTERS.map(([k, label, test]) => {
+    const n = allReplies.filter(test).length;
+    return k === "all" || n ? `<button class="${k === replyFilter ? "on" : ""}" data-rfilter="${k}">${label} · ${n}</button>` : "";
+  }).join("")}</div>` : "";
+  $("list").innerHTML = chips + (rs.length ? `<div class="cards">${rs.map(replyCard).join("")}</div>`
+    : allReplies.length ? `<div class="empty"><b>Nothing here</b>No reply has this status. ${link("replies", "Show all", "")}</div>`
+    : `<div class="empty"><b>No replies yet</b>When an HR writes back, their message shows here with a short answer ready to edit and send. Check replies looks now; the night run checks too.</div>`);
 }
 
 function replyCard(r) {
@@ -1193,6 +1204,14 @@ $("list").addEventListener("input", (e) => {
   if (first) { c.querySelector('[data-ract="save"]').disabled = false;
     c.querySelector(".answer .label").insertAdjacentHTML("beforeend", ' · <span class="dirty">unsaved changes</span>'); }
 });
+
+$("list").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-rfilter]"); if (!f) return;
+  replyFilter = f.dataset.rfilter; loadReplies(true);
+});
+$("list").addEventListener("click", (e) => {  // "Show all" on an empty filter
+  if (page === "replies" && e.target.closest('a[data-nav="replies"]')) { replyFilter = "all"; }
+}, true);
 
 $("list").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-ract]"); if (!b) return;
