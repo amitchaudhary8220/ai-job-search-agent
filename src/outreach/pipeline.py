@@ -545,14 +545,14 @@ def _boards_summary():
     return boards.last_summary()
 
 
-def collect_boards() -> dict:
+def collect_boards(force: bool = False) -> dict:
     """The page's "Job boards" button and the night job: read YC, Wellfound and Hacker News once."""
     from . import boards
     if BOARDS_STATE["running"]:
         return {"message": "already reading the job boards"}
     BOARDS_STATE.update(running=True, step="Starting...")
     try:
-        return boards.collect()
+        return boards.collect(force=force)
     finally:
         BOARDS_STATE.update(running=False, step="")
 

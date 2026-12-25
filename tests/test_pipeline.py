@@ -762,3 +762,28 @@ def test_a_site_read_recently_is_not_read_again(monkeypatch):
     collector._reads_file().write_text(json.dumps({"linkedin": old}))
     collector.collect("24h")                                           # past the gap: read again
     assert reads == ["linkedin", "linkedin", "linkedin"]
+
+
+def test_boards_read_recently_are_not_read_again(monkeypatch):
+    from outreach import boards
+    calls = []
+    def down():
+        raise OSError("HTTP Error 503")
+    monkeypatch.setattr(boards, "SOURCES", {"yc": lambda: calls.append("yc") or [], "hn": lambda: calls.append("hn") or [],
+                                            "down": down})
+    monkeypatch.setattr(boards, "LABELS", {**boards.LABELS, "down": "Down"})
+    monkeypatch.setattr(settings, "boards", "yc,hn,down")
+    monkeypatch.setattr(settings, "collect_min_gap_hours", 12)
+
+    pipeline.collect_boards()
+    assert calls == ["yc", "hn"]
+    out = pipeline.collect_boards()                     # the board that was down is read again, the others are not
+    assert calls == ["yc", "hn"] and "Down: could not read" in pipeline.state()["last_boards"]["sites"]["down"]["text"]
+    assert out["yc"]["read_recently"].startswith("YC: read 0.0 hours ago")
+
+    monkeypatch.setattr(settings, "boards", "yc,hn")    # all read recently: nothing runs, the last summary stays
+    out = pipeline.collect_boards()
+    assert out["skipped"] and out["message"].startswith("YC: read 0.0 hours ago") and "Hacker News: read" in out["message"]
+    assert calls == ["yc", "hn"]
+    pipeline.collect_boards(force=True)                 # Read anyway
+    assert calls == ["yc", "hn", "yc", "hn"]

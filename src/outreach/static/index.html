@@ -633,10 +633,19 @@ $("btnCollect").onclick = async (e) => {
   } else { delete btn.dataset.force; btn.textContent = "Collect posts"; }
 };
 
-$("btnBoards").onclick = (e) => run(e.target, "Starting...", async () => {
-  await post("/api/boards/collect");
-  say("Reading YC, Wellfound and Hacker News: matching jobs appear in To review (with an email) or Apply on site.");
-});
+$("btnBoards").onclick = async (e) => {
+  const btn = e.target, force = btn.dataset.force === "1";
+  let skipped = "";
+  await run(btn, "Starting...", async () => {
+    const r = await post(`/api/boards/collect${force ? "?force=true" : ""}`);
+    if (r.skipped) { skipped = r.message; return; }
+    say("Reading YC, Wellfound and Hacker News: matching jobs appear in To review (with an email) or Apply on site.");
+  });
+  if (skipped) {  // read recently: one more click reads them anyway
+    say(skipped + ". Click Read anyway to read now.", false, 12000);
+    btn.dataset.force = "1"; btn.textContent = "Read anyway";
+  } else { delete btn.dataset.force; btn.textContent = "Job boards"; }
+};
 
 $("btnDraft").onclick = (e) => run(e.target, "Claude is writing...", async () => {
   const r = await post("/api/drafts/all");

@@ -102,12 +102,12 @@ def fresh_sites(sites: list[str], now: datetime | None = None) -> dict[str, date
     return {s: t for s, t in last_reads().items() if s in sites and now - t < gap}
 
 
-def skip_text(site: str, read_at: datetime, now: datetime | None = None) -> str:
+def skip_text(site: str, read_at: datetime, now: datetime | None = None, label: str | None = None) -> str:
     now = now or datetime.now()
     hours = (now - read_at).total_seconds() / 3600
     nxt = read_at + timedelta(hours=settings.collect_min_gap_hours)
     day = "" if nxt.date() == now.date() else " tomorrow"
-    return (f"{SITES[site]['label']}: read {hours:.1f} hours ago (at {read_at:%H:%M}), skipped to save Claude tokens; "
+    return (f"{label or SITES[site]['label']}: read {hours:.1f} hours ago (at {read_at:%H:%M}), skipped to save Claude tokens; "
             f"next read after {nxt:%H:%M}{day}")
 
 
@@ -225,7 +225,7 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
                 and not _window_ended(started, force)):
             attempts.append({"drafts_retry": pipeline.draft_all_new()})
     try:  # YC, Wellfound and Hacker News (boards.py): no browser needed, Claude only scores and writes
-        boards_out = pipeline.collect_boards()
+        boards_out = pipeline.collect_boards(force=force)
     except Exception as e:  # noqa: BLE001  a board problem must not fail the night job
         boards_out = {"error": str(e)[:300]}
     out = {"attempts": attempts, "boards": boards_out, "followups": pipeline.draft_followups(),

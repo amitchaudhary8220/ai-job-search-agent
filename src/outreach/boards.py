@@ -228,12 +228,37 @@ def _step(text: str) -> None:
     pipeline.BOARDS_STATE["step"] = text  # shown on the page while the run goes
 
 
-def collect() -> dict:
+def _names() -> list[str]:
+    return [b.strip() for b in settings.boards.split(",") if b.strip() in SOURCES]
+
+
+def _fresh(force: bool = False) -> dict:
+    """The boards read within COLLECT_MIN_GAP_HOURS, with the text saying so (same rule as the LinkedIn read)."""
+    from . import collector  # here, not at the top: collector imports pipeline, which imports this module lazily
+    if force:
+        return {}
+    return {n: collector.skip_text(n, t, label=LABELS.get(n, n)) for n, t in collector.fresh_sites(_names()).items()}
+
+
+def skip_message(force: bool = False) -> str | None:
+    """Every board was read recently: the message to show instead of reading them again, else None."""
+    names, fresh = _names(), _fresh(force)
+    return "; ".join(fresh[n] for n in names) if names and len(fresh) == len(names) else None
+
+
+def collect(force: bool = False) -> dict:
     """Read each board in BOARDS (.env), keep new matching posts (at most BOARDS_MAX_NEW per board), score them,
-    and write the emails / notes. Returns, per board, what it gave and what became of each new job."""
-    out, added_ids = {}, {}
-    names = [b.strip() for b in settings.boards.split(",") if b.strip() in SOURCES]
-    for name in names:
+    and write the emails / notes. Returns, per board, what it gave and what became of each new job.
+    A board read within COLLECT_MIN_GAP_HOURS is skipped unless force: its backlog would only spend tokens sooner."""
+    from . import collector
+    message = skip_message(force)
+    if message:
+        return {"skipped": True, "message": message}
+    out, added_ids, fresh = {}, {}, _fresh(force)
+    for name in _names():
+        if name in fresh:
+            out[name] = {"read_recently": fresh[name]}
+            continue
         _step(f"Reading {LABELS[name]}...")
         try:
             found = SOURCES[name]()
@@ -254,6 +279,7 @@ def collect() -> dict:
             out[name] = {"found": len(found), "seen": len(found) - len(unseen), "new": len(new),
                          "later": len(unseen) - len(new), "added": len(report["added"]),
                          "duplicates": len(report["duplicates"]), "rejected": len(report["rejected"])}
+            collector._mark_read(name)  # only a read that worked starts the gap
         except Exception as e:  # noqa: BLE001  one board down must not stop the others
             out[name] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
     if any(added_ids.values()):
@@ -282,6 +308,8 @@ def _outcomes(out: dict, added_ids: dict) -> None:
 
 def _site_text(name: str, r: dict) -> str:
     label = LABELS.get(name, name)
+    if "read_recently" in r:
+        return r["read_recently"]
     if "error" in r:
         return f"{label}: could not read the site ({r['error']})"
     if not r["found"]:

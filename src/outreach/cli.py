@@ -42,6 +42,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.choices["collect"].add_argument("--sites", default="", help="comma-separated, default BROWSER_SITES: linkedin,x,reddit")
     for name in ("draft", "followups", "send", "sync", "status", "boards"):
         sub.add_parser(name)
+    sub.choices["boards"].add_argument("--force", action="store_true",
+                                       help="read even if the boards were read within COLLECT_MIN_GAP_HOURS")
     args = parser.parse_args(argv)
 
     db.init()
@@ -65,7 +67,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "sync":
         result = mongo_sync.sync()
     elif args.cmd == "boards":
-        result = pipeline.collect_boards()
+        result = pipeline.collect_boards(force=args.force)
     elif args.cmd == "send":
         result = pipeline.send_approved()
     else:

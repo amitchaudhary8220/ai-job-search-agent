@@ -176,11 +176,16 @@ def collect(background: BackgroundTasks, range: str = "auto", force: bool = Fals
 
 
 @app.post("/api/boards/collect")
-def boards_collect(background: BackgroundTasks):
-    """Read YC, Wellfound and Hacker News now (a few minutes: Claude scores each new post)."""
+def boards_collect(background: BackgroundTasks, force: bool = False):
+    """Read YC, Wellfound and Hacker News now (a few minutes: Claude scores each new post).
+    Boards read within COLLECT_MIN_GAP_HOURS are skipped unless force."""
+    from . import boards
     if pipeline.BOARDS_STATE["running"]:
         raise HTTPException(400, "already reading the job boards")
-    background.add_task(pipeline.collect_boards)
+    message = boards.skip_message(force)
+    if message:
+        return {"skipped": True, "message": message}
+    background.add_task(pipeline.collect_boards, force=force)
     return {"started": True}
 
 
