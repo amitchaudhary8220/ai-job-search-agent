@@ -12,12 +12,12 @@
 :root{color-scheme:light;
   --bg:#ffffff;--ink:#10213f;--muted:#6b7a93;--rule:#e7ecf3;--panel:#f6f8fc;--field:#ffffff;
   --accent:#2563eb;--accent-soft:#eef3fe;--on-accent:#ffffff;
-  --good:#15803d;--warn:#a16207;--bad:#dc2626;--bad-soft:#fdeeee;
+  --good:#15803d;--warn:#a16207;--bad:#dc2626;--bad-soft:#fdeeee;--good-soft:#e7f6ec;
   --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=dark]{color-scheme:dark;
   --bg:#0c1729;--ink:#e3eaf6;--muted:#8ea0bf;--rule:#1c2d49;--panel:#11213b;--field:#0f1d33;
   --accent:#4a82f0;--accent-soft:#15284a;--on-accent:#ffffff;
-  --good:#4ade80;--warn:#fbbf5a;--bad:#f87171;--bad-soft:#3a1a24}
+  --good:#4ade80;--warn:#fbbf5a;--bad:#f87171;--bad-soft:#3a1a24;--good-soft:#12301f}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);overflow-x:clip}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
@@ -119,6 +119,15 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .hist tr.b td{background:var(--panel)}
 .hist tr.b pre{white-space:pre-wrap;font:14px/1.6 var(--sans);margin:0}
 .hist .sub{font-size:13px;color:var(--muted)}
+
+/* hiring sites */
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.site{border:1px solid var(--rule);border-radius:12px;padding:16px 18px;display:grid;gap:8px;align-content:start;background:var(--bg)}
+.site p{margin:0;font-size:14px}.site .how{font-size:13px;color:var(--muted)}
+.site .rank{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent)}
+.site .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:4px}
+.login{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel);color:var(--muted);white-space:nowrap}
+.login.yes{background:var(--good-soft);color:var(--good)}.login.no{background:var(--bad-soft);color:var(--bad)}
 
 /* side column */
 .side{display:grid;gap:0}
@@ -224,7 +233,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 
 <script>
 {
-const VIEWS = [["review", "To review"], ["approved", "Approved"], ["apply", "Apply on site"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"]];
+const VIEWS = [["review", "To review"], ["approved", "Approved"], ["apply", "Apply on site"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"], ["sites", "Hiring sites"]];
 const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", x: "X", reddit: "Reddit", csv: "CSV", manual: "added by you"};
 // The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
 const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
@@ -351,7 +360,7 @@ async function refresh(force = false) {
   renderHeader(s);
   renderTools(s);
   $("tabs").innerHTML = VIEWS.map(([v, name]) =>
-    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" ? `<small>${s.counts[v] || 0}</small>` : ""}</button>`).join("");
+    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" && v !== "sites" ? `<small>${s.counts[v] || 0}</small>` : ""}</button>`).join("");
   renderResumes();
   await loadLeads(force);
 }
@@ -446,6 +455,7 @@ const EMPTY = {
 
 async function loadLeads(force) {
   if (view === "history") return loadHistory();
+  if (view === "sites") return loadSites(force);
   const leads = await api(`/api/leads?view=${view}`);
   // redraw only when something changed, so a 3 s poll never moves the page under you
   const sig = view + JSON.stringify(leads.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
@@ -529,9 +539,37 @@ function renderHistory() {
     : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "<b>No email sent yet</b>Every email that goes out shows up here: who, which company and role, and what happened after."}</td></tr>`;
 }
 
+async function loadSites(force) {
+  const sites = await api("/api/hiring-sites");
+  const sig = "sites" + JSON.stringify(sites.map((x) => [x.key, x.logged_in]));
+  if (!force && sig === lastSig && $("list").firstElementChild) return;
+  lastSig = sig;
+  const status = (x) => x.logged_in === true ? '<span class="login yes">Logged in</span>'
+    : x.logged_in === false ? '<span class="login no">Not logged in</span>' : '<span class="login">Not checked</span>';
+  $("list").innerHTML = `<p class="small muted" style="margin:0 0 12px">The ${sites.length} platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked <b>Automatic</b>; on the rest you apply yourself.</p>
+    <div class="sites">${sites.map((x) => `
+    <div class="site">
+      <div class="row"><span class="rank">${x.rank}</span><b class="grow">${esc(x.name)}</b>${status(x)}</div>
+      <p>${esc(x.why)}</p>
+      <p class="how">${x.app ? `<span class="tag">Automatic</span> ${esc(x.app)}` : "You apply here yourself"}</p>
+      <div class="row">
+        <a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Open jobs ↗</a>
+        ${x.logged_in === true ? "" : `<button class="ghost" data-login="${x.key}">I've logged in</button>`}
+        <span class="grow"></span>
+        <span class="small muted">${x.checked ? `${x.note ? esc(x.note) + ", " : "checked "}${day(x.checked)}` : ""}</span>
+      </div>
+    </div>`).join("")}</div>`;
+}
+
 // ---- events (one listener per area, like event delegation in any vanilla JS app) ----
 const goTo = (v) => v === view ? refresh(true) : (location.hash = v);
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
+$("list").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-login]");
+  if (!b) return;
+  await post(`/api/hiring-sites/${b.dataset.login}/login?logged_in=true`);
+  loadSites(true);
+});
 $("figs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
 window.addEventListener("hashchange", () => { view = fromHash() || "review"; lastSig = ""; refresh(true); });
 

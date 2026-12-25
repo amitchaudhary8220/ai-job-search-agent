@@ -129,6 +129,20 @@ def get_state():
     return pipeline.state()
 
 
+@app.get("/api/hiring-sites")
+def hiring_sites():
+    return pipeline.hiring_sites()
+
+
+@app.post("/api/hiring-sites/{key}/login")
+def hiring_site_login(key: str, logged_in: bool = True):
+    try:
+        pipeline.set_site_login(key, logged_in)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {"ok": True}
+
+
 @app.get("/api/history")
 def get_history():
     return pipeline.history()

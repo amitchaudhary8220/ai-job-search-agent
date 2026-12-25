@@ -787,3 +787,15 @@ def test_boards_read_recently_are_not_read_again(monkeypatch):
     assert calls == ["yc", "hn"]
     pipeline.collect_boards(force=True)                 # Read anyway
     assert calls == ["yc", "hn", "yc", "hn"]
+
+
+def test_hiring_sites_show_logins_and_take_a_correction():
+    sites = pipeline.hiring_sites()
+    assert [x["key"] for x in sites][:3] == ["linkedin", "naukri", "instahyre"] and len(sites) <= 10
+    assert all(x["logged_in"] is None for x in sites)          # nothing checked yet
+    assert all(x["url"].startswith("https://") for x in sites)
+    pipeline.set_site_login("cutshort", True)
+    cut = next(x for x in pipeline.hiring_sites() if x["key"] == "cutshort")
+    assert cut["logged_in"] is True and cut["note"] == "set by you"
+    with pytest.raises(ValueError):
+        pipeline.set_site_login("myspace", True)

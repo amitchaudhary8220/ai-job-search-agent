@@ -11,6 +11,7 @@ Plain functions, so the web API (app.py), the command line (cli.py) and the test
 import contextlib
 import csv
 import io
+import json
 import random
 import re
 import threading
@@ -513,7 +514,8 @@ SOURCES_INFO = [
 SOURCES_LATER = [
     ("Reddit", "The Claude browser extension is not allowed to open reddit.com (tried 24 Dec), and Reddit's own "
                "API needs an app you register; few hiring posts there give an email anyway."),
-    ("Cutshort, Instahyre", "Indian startup jobs, but behind a login and applied to on the site."),
+    ("Cutshort, Instahyre", "Indian tech jobs, but behind a login and applied to on the site; Instahyre also blocks "
+                            "scripts (403). Open them from the Hiring sites tab."),
     ("Remotive, We Work Remotely, RemoteOK", "Remote jobs, but nearly all limited to the US or Europe."),
     ("Naukri", "Automating it breaks its terms and risks your account; posts rarely show an email."),
 ]
@@ -538,6 +540,60 @@ def sources_overview() -> dict:
              **{c: (rows.get(k) or {}).get(c) or 0 for c in ("jobs", "emailed", "applied", "to_apply")}}
             for k, n, u, how, about in SOURCES_INFO]
     return {"used": used, "later": [{"name": n, "why": w} for n, w in SOURCES_LATER]}
+
+
+# The hiring platforms worth your time for backend / GenAI roles in India (Dec 2026), best first.
+# "app": what this app does with it; the rest you apply to yourself, from the "Open jobs" link.
+HIRING_SITES = [
+    ("linkedin", "LinkedIn", "https://www.linkedin.com/jobs/search/?keywords=Backend%20Engineer&location=India&f_TPR=r86400",
+     "Most recruiter posts with an HR email, and recruiters search profiles here.",
+     "Claude reads hiring posts every night and emails the HRs"),
+    ("naukri", "Naukri", "https://www.naukri.com/mnjuser/recommendedjobs",
+     "India's largest portal: recruiters search it daily, and a recently updated profile ranks higher.", ""),
+    ("instahyre", "Instahyre", "https://www.instahyre.com/candidate/opportunities/",
+     "Matches you to tech jobs; click Interested on the ones you like. Strong for 2+ years in tech.", ""),
+    ("wellfound", "Wellfound", "https://wellfound.com/jobs",
+     "Startup jobs; founders often read applications themselves.",
+     "Read every night: matching jobs land in Apply on site with a note"),
+    ("yc", "YC Work at a Startup", "https://www.workatastartup.com/companies",
+     "Y Combinator startups, many open to India or remote.",
+     "Read every night: matching jobs land in Apply on site with a note"),
+    ("cutshort", "Cutshort", "https://cutshort.io/jobs",
+     "Tech and startup jobs matched to your skills.", ""),
+    ("hirist", "Hirist", "https://www.hirist.com/",
+     "IT-only job portal; good for backend roles at product companies.", ""),
+    ("indeed", "Indeed", "https://in.indeed.com/jobs?q=backend+engineer&l=India&fromage=1",
+     "Broad listings, including large companies; less tech-focused.", ""),
+]
+
+
+def _logins_file():
+    return settings.db_path.parent / "site_logins.json"
+
+
+def _logins() -> dict:
+    try:
+        return json.loads(_logins_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def hiring_sites() -> list[dict]:
+    """The Hiring sites tab: each platform with whether you are logged in there (as last checked or set by you)."""
+    logins = _logins()
+    return [{"key": k, "name": n, "url": u, "why": why, "app": app, "rank": i + 1,
+             "logged_in": (logins.get(k) or {}).get("logged_in"), "checked": (logins.get(k) or {}).get("checked"),
+             "note": (logins.get(k) or {}).get("note", "")}
+            for i, (k, n, u, why, app) in enumerate(HIRING_SITES)]
+
+
+def set_site_login(key: str, logged_in: bool) -> None:
+    if key not in {k for k, *_ in HIRING_SITES}:
+        raise ValueError(f"unknown site {key}")
+    logins = _logins()
+    logins[key] = {"logged_in": logged_in, "checked": db.now()[:10], "note": "set by you"}
+    _logins_file().parent.mkdir(parents=True, exist_ok=True)
+    _logins_file().write_text(json.dumps(logins, indent=1))
 
 
 def _boards_summary():
