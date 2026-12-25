@@ -210,6 +210,18 @@ a.src:hover{color:var(--accent);text-decoration:none}
 .rb.dim .rb-track i{background:var(--muted);opacity:.5}
 .axis{display:flex;justify-content:space-between;margin:6px 0 2px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .filters{display:grid;gap:10px;margin:0 0 18px}
+/* Explore motion: replays each time the page opens (display:none restarts CSS animations) */
+.mkt .panel{animation:up .6s cubic-bezier(.2,.7,.2,1) both}
+.mkt .panel:nth-child(2){animation-delay:.09s}.mkt .panel:nth-child(3){animation-delay:.18s}
+.stats li,.rbs li{animation:up .5s cubic-bezier(.2,.7,.2,1) both}
+.stats li:nth-child(1),.rbs li:nth-child(1){animation-delay:.22s}.stats li:nth-child(2),.rbs li:nth-child(2){animation-delay:.3s}
+.stats li:nth-child(3),.rbs li:nth-child(3){animation-delay:.38s}.stats li:nth-child(4){animation-delay:.46s}
+.rb-track i{transform-origin:left center;animation:grow 1s cubic-bezier(.2,.7,.2,1) .35s both}
+.rbs li:nth-child(2) .rb-track i{animation-delay:.45s}.rbs li:nth-child(3) .rb-track i{animation-delay:.55s}
+.firm{animation:up .4s cubic-bezier(.2,.7,.2,1) both}
+.bars .track2 i{transform-origin:left center;animation:grow .9s cubic-bezier(.2,.7,.2,1) both}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+@keyframes grow{from{transform:scaleX(0)}}
 .filters .row{flex-wrap:nowrap;align-items:center}
 .filters label{flex:none;width:52px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .facts{list-style:none;margin:0;padding:0;display:grid;gap:12px;font-size:14px}
@@ -864,8 +876,24 @@ function renderFind(s) {
 
 // ---- Explore: tech firms, the skills your posts ask for, who posts most ----
 let exploreData = null, firmKind = "All", firmSector = "";
+// "+260%" counts up from 0; ranges like "₹22–24L" stay as they are
+function countUp(els) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const el of els) {
+    const text = el.dataset.text || (el.dataset.text = el.textContent), nums = text.match(/\d+(\.\d+)?/g);
+    if (!nums || nums.length !== 1 || text.includes("–") || text.startsWith("#")) continue;  // ranks and ranges stay still
+    const [num] = nums, places = (num.split(".")[1] || "").length, target = Number(num), t0 = performance.now() + 220;
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / 900)), eased = 1 - (1 - k) ** 3;
+      el.textContent = text.replace(num, (target * eased).toFixed(places));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
 async function renderExplore(force) {
   if (!exploreData || force) exploreData = await api("/api/explore");
+  if (force) countUp(document.querySelectorAll("#explore .stats b"));
   const d = exploreData, kinds = ["All", ...new Set(d.firms.map((x) => x.kind))], tags = [...new Set(d.firms.flatMap((x) => x.tags))];
   const chip = (k) => `<button class="${k === firmKind ? "on" : ""}" data-kind="${esc(k)}">${esc(k)}</button>`;
   $("firmKinds").innerHTML = kinds.map(chip).join("");
@@ -875,8 +903,8 @@ async function renderExplore(force) {
   const shown = d.firms.filter((x) => (firmKind === "All" || x.kind === firmKind || x.tags.includes(firmKind)) && (!firmSector || x.sector === firmSector));
   $("firmCount").textContent = `Showing ${shown.length} of ${d.firms.length}.`;
   $("firms").innerHTML = shown.length ? "" : '<p class="muted">No firm matches both filters.</p>';
-  $("firms").innerHTML += shown.map((x) => `
-    <div class="site firm">
+  $("firms").innerHTML += shown.map((x, i) => `
+    <div class="site firm" style="animation-delay:${Math.min(i * 30, 450)}ms">
       <div class="row"><b class="grow">${esc(x.name)}</b>${x.in_feed ? `<span class="feed">${plural(x.in_feed, "job", "jobs")} in your feed</span>` : ""}</div>
       <span class="kind"><b style="font-weight:600;color:var(--ink)">${esc(x.sector)}</b> · ${esc(x.kind)} · ${esc(x.tags.join(", "))}</span>
       <p class="how">${esc(x.cities)}</p>
