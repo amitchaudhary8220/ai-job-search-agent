@@ -350,7 +350,7 @@ button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
       <a class="btn ghost" data-for="history" href="/api/leads.csv" download title="Download all jobs as CSV">CSV</a>
       <select id="range" data-for="find" aria-label="How far back to read LinkedIn"><option value="auto">Since last read</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
       <button id="btnCollect" class="primary" data-for="find" title="Claude reads LinkedIn in its own Brave tab, read-only">Collect posts</button>
-      <button id="btnBoards" data-for="find" title="YC, Wellfound and Hacker News: India or remote jobs for your roles">Job boards</button>
+      <button id="btnBoards" data-for="find" title="YC, Wellfound, Cutshort and Hacker News: India or remote jobs for your roles">Job boards</button>
     </div>
   </header>
   <div class="progress" id="progress" hidden><span id="progressText"></span><div class="track" id="track"><i></i></div></div>
@@ -505,7 +505,7 @@ const PAGES = {
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
 };
 const LIST_PAGES = ["review", "approved", "apply", "replies", "history", "skipped", "all", "sites"];
-const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", x: "X", reddit: "Reddit", csv: "CSV", manual: "added by you"};
+const SOURCE = {yc: "YC", wellfound: "Wellfound", cutshort: "Cutshort", hn: "Hacker News", linkedin: "LinkedIn", x: "X", reddit: "Reddit", csv: "CSV", manual: "added by you"};
 const fromPath = () => { const p = location.pathname.replace(/^\/+|\/+$/g, ""); return p in PAGES ? p : ""; };
 { const h = location.hash.slice(1); if (location.pathname === "/" && h && h in PAGES) history.replaceState(null, "", "/" + h); }  // old #history bookmarks
 let page = fromPath(), state = null, poll = null, wasRunning = null, wasBoards = false, lastSig = "", sentRows = [];
@@ -857,7 +857,7 @@ async function renderOverview(s) {
 
   const sch = s.schedule;
   const steps = [
-    [sch.night || "off", sch.night ? `Claude reads ${readers(s)} (posts with an HR email), then YC, Wellfound and Hacker News, and writes an email, or a note to paste when you apply on the site.` : "The night job is not installed: run scripts/schedule.sh install."],
+    [sch.night || "off", sch.night ? `Claude reads ${readers(s)} (posts with an HR email), then YC, Wellfound, Cutshort and Hacker News, and writes an email, or a note to paste when you apply on the site.` : "The night job is not installed: run scripts/schedule.sh install."],
     ...(sch.night ? [[sch.limit_retry, `Only if your Claude limit was used up at ${sch.night}: it tries once more.`]] : []),
     ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
     [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
@@ -1076,7 +1076,7 @@ function card(l) {
       ${l.source && l.source !== "linkedin" ? `<span>from ${esc(SOURCE[l.source] || l.source)}</span>` : ""}
       ${l.location ? `<span>${esc(l.location)}</span>` : ""}${l.experience ? `<span>${esc(l.experience)}</span>` : ""}
       ${l.posted ? `<span>posted ${esc(l.posted)}</span>` : ""}
-      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">${["yc", "wellfound"].includes(l.source) ? "Open job" : "Open post"}</a>` : ""}
+      ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">${["yc", "wellfound", "cutshort"].includes(l.source) ? "Open job" : "Open post"}</a>` : ""}
       ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
     </div>
     ${l.fit_reason ? `<p class="reason">${esc(l.fit_reason)}</p>` : ""}
@@ -1091,7 +1091,7 @@ const EMPTY = {
   review: ["Nothing to review", `New posts arrive with the night run, or from ${link("find", "Find jobs", "")}.`],
   approved: ["Nothing approved", "Approve emails in To review; they go out at the next send."],
   skipped: ["Nothing skipped", "Jobs you skip land here, and never come back on their own."],
-  apply: ["Nothing to apply to on a site", "YC and Wellfound jobs that match you land here each night (they show no email): open the job, paste the note, click Mark applied."],
+  apply: ["Nothing to apply to on a site", "YC, Wellfound and Cutshort jobs that match you land here each night (they show no email): open the job, paste the note, click Mark applied."],
   all: ["No jobs yet", `Collect some on ${link("find", "Find jobs", "")}, or add a post by hand there.`],
 };
 
@@ -1447,7 +1447,7 @@ $("btnBoards").onclick = async (e) => {
   await run(btn, "Starting...", async () => {
     const r = await post(`/api/boards/collect${force ? "?force=true" : ""}`);
     if (r.skipped) { skipped = r.message; return; }
-    say("Reading YC, Wellfound and Hacker News: matching jobs appear in To review (with an email) or Apply on site.");
+    say("Reading YC, Wellfound, Cutshort and Hacker News: matching jobs appear in To review (with an email) or Apply on site.");
   });
   if (skipped) {  // read recently: one more click reads them anyway
     say(skipped + ". Click Read anyway to read now.", false, 12000);

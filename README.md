@@ -1,6 +1,6 @@
 # 05 · Job Outreach
 
-Hiring posts (LinkedIn and X, plus YC, Wellfound and Hacker News) → a personalized email to the HR who posted
+Hiring posts (LinkedIn and X, plus YC, Wellfound, Cutshort and Hacker News) → a personalized email to the HR who posted
 it → sent from your Gmail with the right resume.
 Claude does the reading and writing on your Claude subscription; you approve before anything is sent.
 
@@ -57,7 +57,7 @@ morning  you         open http://job-outreach.localhost, edit / approve / skip (
   role, name or address.
 - **Sources** (right column): every site the app reads, whether it sends an email or needs you to apply on the
   site, and how many jobs each gave, were emailed or applied to; plus the sites looked at and not added, and why.
-  **Job boards** reads YC, Wellfound and Hacker News now instead of waiting for the night.
+  **Job boards** reads YC, Wellfound, Cutshort and Hacker News now instead of waiting for the night.
 - Under the buttons: when the last LinkedIn collect ran and what it found (kept in `data/last_collect.json`,
   so it survives a refresh, a restart and the night job).
 
@@ -86,7 +86,7 @@ job-outreach restart    after changing .env
 job-outreach status     page up?  nightly jobs on?  leads in each tab
 job-outreach logs       follow the page's log
 job-outreach schedule on|off|status
-job-outreach boards                 read YC, Wellfound and Hacker News now
+job-outreach boards                 read YC, Wellfound, Cutshort and Hacker News now
 job-outreach collect --sites x                  read only some of the logged-in sites
 job-outreach collect --range 24h     anything else goes to outreach-cli
 ```

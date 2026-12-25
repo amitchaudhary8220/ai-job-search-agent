@@ -6,7 +6,7 @@ Nothing here signs in, clicks Apply or messages anyone.
 
 Each board gives raw posts for pipeline.add_leads(), which scores them against profile.md like a LinkedIn post:
   - a post with an email (common on Hacker News) goes the usual way: email written, sent at 09:00;
-  - a post without one (YC, Wellfound) becomes an "Apply on site" lead: its link plus a ready note to paste.
+  - a post without one (YC, Wellfound, Cutshort) becomes an "Apply on site" lead: its link plus a ready note to paste.
 """
 
 import html
@@ -177,6 +177,62 @@ def wellfound() -> list[dict]:
     return posts
 
 
+# ---------- Cutshort: Indian tech jobs; each role page carries 50 jobs with skills and the description ----------
+
+# Real list pages only: guessed ones ("generative-ai-jobs") quietly show the home page instead
+CUTSHORT_ROLES = ("backend-developer-jobs", "backend-developer-jobs-in-delhi-ncr-gurgaon-noida",
+                  "fullstack-developer-jobs", "python-jobs", "nodejs-jobs")
+
+
+def _cutshort_jobs(page: str) -> list[dict]:
+    """The jobs inside the page's Next.js data, wherever that page keeps them (role pages differ)."""
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+    if not m:
+        return []
+    stack = [json.loads(m.group(1))]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            jobs = o.get("jobs")
+            if isinstance(jobs, list) and jobs and isinstance(jobs[0], dict) and "headline" in jobs[0]:
+                return jobs
+            stack.extend(o.values())
+        elif isinstance(o, list):
+            stack.extend(o)
+    return []
+
+
+def cutshort() -> list[dict]:
+    posts, seen = [], set()
+    for slug in CUTSHORT_ROLES:
+        for j in _cutshort_jobs(_get(f"https://cutshort.io/jobs/{slug}")):
+            url, title = j.get("publicUrl"), j.get("headline") or ""
+            if not url or url in seen or not role_ok(title):
+                continue
+            remote = j.get("remoteType") == "remote_only"
+            location = "Remote (India)" if remote else (j.get("locationsText") or "")
+            if not location_ok(location):
+                continue
+            exp = j.get("expRange") or {}
+            low, high = exp.get("minVanity", exp.get("min")), exp.get("maxVanity", exp.get("max"))
+            if low is not None and low > 5:  # you have 3+ years: a 6+ year job only spends tokens
+                continue
+            seen.add(url)
+            company = (j.get("companyDetails") or {}).get("name") or "Unknown"
+            years = "-".join(f"{x:g}" for x in (low, high) if x is not None)
+            skills = ", ".join(j.get("allSkills") or [])
+            posts.append({
+                "company": company, "role": title, "location": location,
+                "experience": f"{years} years" if years else None, "posted": None,
+                "post_url": url, "apply_url": url,
+                "post_text": (f"Cutshort job: {title}\nCompany: {company}\nLocation: {location}\n"
+                              f"Experience: {years or 'not given'} years\nSalary: {j.get('salaryRangeText') or 'not given'}\n"
+                              f"Skills: {skills or 'not given'}\n\n{_plain(j.get('sanitizedComment') or '')[:3000]}"),
+            })
+        _pause()
+    return posts
+
+
 # ---------- Hacker News: the monthly "Ask HN: Who is hiring?" thread (official Algolia API) ----------
 
 EMAIL_OBFUSCATED_RE = re.compile(r"([\w.+-]+)\s*(?:@|\[at\]|\(at\)|\{at\}|\s at\s)\s*([\w-]+(?:\.[\w-]+)*)"
@@ -217,11 +273,11 @@ def hn() -> list[dict]:
 
 # ---------- one run over every board ----------
 
-SOURCES = {"yc": yc, "wellfound": wellfound, "hn": hn}
+SOURCES = {"yc": yc, "wellfound": wellfound, "cutshort": cutshort, "hn": hn}
 DETAILS = {"yc": yc_detail}
 
 
-LABELS = {"yc": "YC", "wellfound": "Wellfound", "hn": "Hacker News"}
+LABELS = {"yc": "YC", "wellfound": "Wellfound", "cutshort": "Cutshort", "hn": "Hacker News"}
 
 
 def _step(text: str) -> None:

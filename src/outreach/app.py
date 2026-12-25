@@ -221,7 +221,7 @@ def collect(background: BackgroundTasks, range: str = "auto", force: bool = Fals
 
 @app.post("/api/boards/collect")
 def boards_collect(background: BackgroundTasks, force: bool = False):
-    """Read YC, Wellfound and Hacker News now (a few minutes: Claude scores each new post).
+    """Read YC, Wellfound, Cutshort and Hacker News now (a few minutes: Claude scores each new post).
     Boards read within COLLECT_MIN_GAP_HOURS are skipped unless force."""
     from . import boards
     if pipeline.BOARDS_STATE["running"]:

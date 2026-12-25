@@ -28,7 +28,7 @@ _client = None
 
 # Where a post was found, as the drafting prompt names it
 SOURCE_NAMES = {"linkedin": "LinkedIn", "x": "X (Twitter)", "reddit": "Reddit", "hn": "Hacker News",
-                "yc": "YC Work at a Startup", "wellfound": "Wellfound"}
+                "yc": "YC Work at a Startup", "wellfound": "Wellfound", "cutshort": "Cutshort"}
 
 def client():
     """The OpenAI-SDK client for Inception (only built if you use that backend)."""

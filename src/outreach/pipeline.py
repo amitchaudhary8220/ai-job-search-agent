@@ -622,15 +622,19 @@ SOURCES_INFO = [
      "apply", "Startup jobs in India and remote. No email: open the job, paste the note."),
     ("yc", "YC Work at a Startup", "https://www.ycombinator.com/jobs/role/software-engineer/india",
      "apply", "Y Combinator startups hiring in India or remote. No email: apply with your YC login."),
+    ("cutshort", "Cutshort", "https://cutshort.io/jobs/backend-developer-jobs",
+     "apply", "Indian tech jobs with skills, salary and the full description. No email: apply with your Cutshort login."),
 ]
 # Looked at, not added: shown on the page so you know why
 SOURCES_LATER = [
     ("Reddit", "The Claude browser extension is not allowed to open reddit.com (tried 24 Dec), and Reddit's own "
                "API needs an app you register; few hiring posts there give an email anyway."),
-    ("Cutshort, Instahyre", "Indian tech jobs, but behind a login and applied to on the site; Instahyre also blocks "
-                            "scripts (403). Open them from the Hiring sites tab."),
+    ("Instahyre, Indeed", "They refuse automated readers (403), and the app does not get around that. "
+                          "Open them from the Hiring sites tab."),
+    ("Hirist", "Loads its job list from a private address inside its scripts; reading it would mean reverse-engineering "
+               "the site. Open it from the Hiring sites tab."),
     ("Remotive, We Work Remotely, RemoteOK", "Remote jobs, but nearly all limited to the US or Europe."),
-    ("Naukri", "Automating it breaks its terms and risks your account; posts rarely show an email."),
+    ("Naukri", "Its robots.txt shuts out AI agents, and automating it breaks its terms and risks your account."),
 ]
 
 
@@ -672,7 +676,8 @@ HIRING_SITES = [
      "Y Combinator startups, many open to India or remote.",
      "Read every night: matching jobs land in Apply on site with a note"),
     ("cutshort", "Cutshort", "https://cutshort.io/jobs",
-     "Tech and startup jobs matched to your skills.", ""),
+     "Tech and startup jobs matched to your skills.",
+     "Read every night: matching jobs land in Apply on site with a note"),
     ("hirist", "Hirist", "https://www.hirist.com/",
      "IT-only job portal; good for backend roles at product companies.", ""),
     ("indeed", "Indeed", "https://in.indeed.com/jobs?q=backend+engineer&l=India&fromage=1",
@@ -715,7 +720,7 @@ def _boards_summary():
 
 
 def collect_boards(force: bool = False) -> dict:
-    """The page's "Job boards" button and the night job: read YC, Wellfound and Hacker News once."""
+    """The page's "Job boards" button and the night job: read YC, Wellfound, Cutshort and Hacker News once."""
     from . import boards
     if BOARDS_STATE["running"]:
         return {"message": "already reading the job boards"}

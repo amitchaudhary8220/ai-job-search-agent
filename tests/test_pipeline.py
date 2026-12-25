@@ -878,3 +878,23 @@ def test_thread_mail_has_a_short_signature():
     follow = llm.followup_body(lead, "2026-12-20T10:00:00")
     assert follow.endswith("Best regards,\nTest Person") and "+91" not in follow  # they have it from the first email
     assert llm.signature().endswith("+91 00000 00000")                          # first emails keep it
+
+
+def test_cutshort_reads_matching_jobs(monkeypatch):
+    import json as jsonmod
+    from outreach import boards
+    monkeypatch.setattr(settings, "boards_pause_seconds", 0)
+    job = lambda i, title, loc="Bengaluru (Bangalore)", low=3, remote="remote_not_okay": {
+        "headline": title, "publicUrl": f"https://cutshort.io/job/{i}", "locationsText": loc, "remoteType": remote,
+        "expRange": {"min": low, "max": low + 2}, "companyDetails": {"name": f"Co{i}"}, "allSkills": ["Node.js", "MongoDB"],
+        "salaryRangeText": "₹25L - ₹40L / yr", "sanitizedComment": "<p>Build <b>APIs</b> in Node.js.</p>"}
+    data = {"props": {"pageProps": {"dehydratedState": {"queries": [{"state": {"data": {"data": {"pageData": {"jobs": [
+        job(1, "Backend Engineer (Node.js)"), job(2, "UX Designer"), job(3, "Python Developer", loc="Dubai"),
+        job(4, "Senior Backend Engineer", low=7), job(5, "Full Stack Developer", loc="Remote only", remote="remote_only")]}}}}}]}}}}
+    page = f'<script id="__NEXT_DATA__" type="application/json">{jsonmod.dumps(data)}</script>'
+    monkeypatch.setattr(boards, "_get", lambda url: page)
+    posts = boards.cutshort()
+    assert [p["company"] for p in posts] == ["Co1", "Co5"]  # not the designer, not Dubai, not a 7+ year job; each once
+    assert posts[1]["location"] == "Remote (India)" and posts[0]["experience"] == "3-5 years"
+    assert "Skills: Node.js, MongoDB" in posts[0]["post_text"] and "Build APIs in Node.js." in posts[0]["post_text"]
+    assert posts[0]["apply_url"] == "https://cutshort.io/job/1" and not posts[0].get("hr_email")
