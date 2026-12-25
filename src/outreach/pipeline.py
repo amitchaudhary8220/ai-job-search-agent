@@ -19,6 +19,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from email.utils import formataddr
 from pathlib import Path
 
 from . import db, llm, mailer
@@ -353,28 +354,129 @@ def _send_approved() -> dict:
 # ---------- 5. replies and follow-ups ----------
 
 def check_replies() -> dict:
+    """Looks in Gmail for answers from the HRs you emailed, saves each message for the Replies page, and drafts an
+    answer to the ones a person wrote. An automatic acknowledgement is saved but is not a reply: the follow-up still goes."""
     if not settings.gmail_ready:
-        return {"message": "Gmail is not set up: reply check skipped", "replied": [], "bounced": []}
+        return {"message": "Gmail is not set up: reply check skipped", "replied": [], "bounced": [], "auto": []}
     with db.connect() as con:
         rows = con.execute("""
-            SELECT l.id, l.company, l.hr_email, MIN(e.sent_at) AS first_sent,
+            SELECT l.id, l.company, l.hr_email, l.status, MIN(e.sent_at) AS first_sent,
                    (SELECT message_id FROM emails WHERE lead_id = l.id AND kind = 'first' AND status = 'sent') AS mid
             FROM leads l JOIN emails e ON e.lead_id = l.id AND e.status = 'sent'
-            WHERE l.status = 'active' GROUP BY l.id""").fetchall()
-        # replies found by an earlier check (or the night job): not looked for again, but worth showing
-        earlier = [f"{r['company']} <{r['hr_email']}>" for r in con.execute(
-            "SELECT company, hr_email FROM leads WHERE status = 'replied' ORDER BY id")]
-    if not rows:
-        return {"replied": [], "bounced": [], "earlier": earlier}
-    news = mailer.find_replies([(r["hr_email"], r["first_sent"], r["mid"]) for r in rows])
-    out = {"replied": [], "bounced": [], "earlier": earlier}
-    with db.connect() as con:
-        for r in rows:
-            kind = news.get(r["hr_email"].lower())
-            if kind:
-                db.set_lead_status(con, r["id"], kind, f"{kind}: seen {db.now()[:10]}")
-                out[kind].append(f"{r['company']} <{r['hr_email']}>")
+            WHERE l.status IN ('active', 'replied') GROUP BY l.id""").fetchall()
+        known = {r[0] for r in con.execute("SELECT message_id FROM replies WHERE message_id IS NOT NULL")}
+    out = {"replied": [], "bounced": [], "auto": []}
+    to_draft = []
+    if rows:
+        found = mailer.fetch_replies([(r["hr_email"], r["first_sent"], r["mid"]) for r in rows], known)
+        by_email = {r["hr_email"].lower(): r for r in rows}
+        with db.connect() as con:
+            for m in found:
+                lead = by_email.get(m["hr_email"].lower())
+                if not lead:
+                    continue
+                who = f"{lead['company']} <{lead['hr_email']}>"
+                if m["kind"] == "bounce":
+                    if lead["status"] == "active":
+                        db.set_lead_status(con, lead["id"], "bounced", f"bounced: seen {db.now()[:10]}")
+                        out["bounced"].append(who)
+                    continue
+                rid = db.add_reply(con, lead["id"], m)
+                if not rid:
+                    continue
+                if m["auto"]:
+                    out["auto"].append(who)
+                    continue
+                if lead["status"] == "active":
+                    db.set_lead_status(con, lead["id"], "replied", f"replied: seen {db.now()[:10]}")
+                out["replied"].append(who)
+                to_draft.append(rid)
+            # Marked replied before automatic acknowledgements were told apart: if that was all they sent, the
+            # job is open again, so its one follow-up still goes.
+            con.execute("""UPDATE leads SET status = 'active', note = 'only an automatic acknowledgement so far'
+                           WHERE status = 'replied' AND EXISTS (SELECT 1 FROM replies r WHERE r.lead_id = leads.id)
+                           AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_id = leads.id AND r.auto = 0)""")
+    for rid in to_draft:  # after the database work: each is one Claude call
+        draft_reply(rid)
+    with db.connect() as con:  # replies found by an earlier check (or the night job): not new, but worth naming
+        new = set(out["replied"])
+        out["earlier"] = [w for w in (f"{r['company']} <{r['hr_email']}>" for r in con.execute(
+            "SELECT company, hr_email FROM leads WHERE status = 'replied' ORDER BY id")) if w not in new]
     return out
+
+
+def _reply_row(con, rid: int):
+    r = con.execute("""SELECT r.*, l.company, l.role, l.hr_name, l.hr_email, l.post_text, l.post_url
+                       FROM replies r JOIN leads l ON l.id = r.lead_id WHERE r.id = ?""", (rid,)).fetchone()
+    if not r:
+        raise KeyError(f"no reply #{rid}")
+    return r
+
+
+def draft_reply(rid: int) -> dict:
+    """Claude writes the answer; on failure the reason is saved and the page offers Write a draft again."""
+    with db.connect() as con:
+        r = dict(_reply_row(con, rid))
+    try:
+        body, error = llm.draft_reply(r, r), None
+    except Exception as ex:  # noqa: BLE001
+        body, error = r["draft"], f"could not write a draft: {str(ex)[:200]}"
+    with db.connect() as con:
+        con.execute("UPDATE replies SET draft = ?, error = ? WHERE id = ?", (body, error, rid))
+    return {"draft": body, "error": error}
+
+
+def list_replies() -> list[dict]:
+    with db.connect() as con:
+        rows = con.execute("""SELECT r.*, l.company, l.role, l.hr_email, l.post_url, l.status AS lead_status FROM replies r
+                              JOIN leads l ON l.id = r.lead_id
+                              ORDER BY r.status = 'new' DESC, r.received_at DESC""").fetchall()
+    return [dict(r) for r in rows]
+
+
+def update_reply(rid: int, draft: str | None = None, status: str | None = None) -> None:
+    with db.connect() as con:
+        _reply_row(con, rid)
+        if draft is not None:
+            con.execute("UPDATE replies SET draft = ? WHERE id = ? AND status != 'sent'", (draft, rid))
+        if status in ("new", "done"):
+            con.execute("UPDATE replies SET status = ? WHERE id = ? AND status != 'sent'", (status, rid))
+
+
+def send_reply(rid: int, body: str) -> dict:
+    """Sends your answer from Gmail in the same thread as their message. No resume: they have it."""
+    body = (body or "").strip()
+    if not body:
+        raise ValueError("the answer is empty")
+    if not settings.dry_run and not settings.gmail_ready:
+        raise ValueError("Gmail is not connected: put the App Password in .env, then run job-outreach restart")
+    with db.connect() as con:
+        r = _reply_row(con, rid)
+        if r["status"] == "sent":
+            raise ValueError(f"already answered on {r['sent_at'][:10]}")
+        con.execute("UPDATE replies SET draft = ? WHERE id = ?", (body, rid))
+    subject = r["subject"] or f"Re: {r['role'] or 'my application'}"
+    if not subject.lower().startswith("re:"):
+        subject = f"Re: {subject}"
+    to = formataddr((r["from_name"] or "", r["from_addr"]))
+    refs = " ".join(x for x in (r["refs"], r["message_id"]) if x) or None
+    msg = mailer.build_message(to, subject, body, None, r["message_id"], refs)
+    if settings.dry_run:
+        slug = re.sub(r"[^a-z0-9]+", "-", (r["company"] or "reply").lower()).strip("-")[:30]
+        return {"dry_run": True, "file": str(mailer.write_eml(msg, f"reply-{rid}-{slug}"))}
+    with db.connect() as con:  # claim it, so two clicks never send twice
+        if not con.execute("UPDATE replies SET status = 'sending' WHERE id = ? AND status IN ('new', 'done')", (rid,)).rowcount:
+            raise ValueError("this answer is already being sent")
+    try:
+        with mailer.Smtp() as smtp:
+            smtp.send(msg)
+    except Exception as ex:
+        with db.connect() as con:
+            con.execute("UPDATE replies SET status = 'new', error = ? WHERE id = ?", (f"not sent: {str(ex)[:250]}", rid))
+        raise
+    with db.connect() as con:
+        con.execute("UPDATE replies SET status = 'sent', sent_at = ?, error = NULL WHERE id = ?", (db.now(), rid))
+    return {"sent": to}
 
 
 def draft_followups() -> dict:
@@ -749,13 +851,15 @@ def state() -> dict:
         leads = db.leads_with_latest_email(con)
         sent_today = db.sent_today(con)
         resumes = db.list_resumes(con)
+        replies_waiting = con.execute("SELECT COUNT(*) FROM replies WHERE status = 'new'").fetchone()[0]
     model = f"claude {settings.claude_model}" if settings.llm_backend == "claude" else f"inception {settings.model}"
     from .collector import COLLECT_STATE, last_collect_summary
     return {"dry_run": settings.dry_run, "gmail_ready": settings.gmail_ready, "model": model, "score_model": settings.score_model,
             "collect_min_gap_hours": settings.collect_min_gap_hours, "collect": COLLECT_STATE,
             "daily_limit": settings.daily_limit, "sent_today": sent_today, "min_fit_score": settings.min_fit_score,
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
-            "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},
+            "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"]),
+                       "replies": replies_waiting},
             "send": SEND_STATE, "plan": send_plan(), "last_collect": last_collect_summary(), "schedule": schedule(),
             "last_boards": _boards_summary(), "boards_running": BOARDS_STATE["running"], "boards_step": BOARDS_STATE.get("step", ""), "sources": sources_overview(),
             "same_hr_cooldown_days": settings.same_hr_cooldown_days,

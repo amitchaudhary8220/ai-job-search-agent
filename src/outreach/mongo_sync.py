@@ -4,7 +4,7 @@ SQLite on the Mac stays the working database: the 1 AM job must keep working eve
 network is down. sync() upserts every lead, email and resume entry into Atlas, keyed by the SQLite id,
 so running it again only updates. Resume PDFs never leave the Mac: only their label and "use for" go up.
 
-Collections: leads, emails, resumes   (like the SQLite tables, with _id = the SQLite id)
+Collections: leads, emails, replies, resumes   (like the SQLite tables, with _id = the SQLite id)
              site_logins            (Hiring sites: which platforms you are logged in to, _id = the site key)
 """
 
@@ -14,6 +14,7 @@ from . import db
 TABLES = {
     "leads": "SELECT * FROM leads",
     "emails": "SELECT * FROM emails",
+    "replies": "SELECT * FROM replies",
     "resumes": "SELECT id, label, use_for, is_default, created_at FROM resumes",  # no file paths, no PDFs
 }
 

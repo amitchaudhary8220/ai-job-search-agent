@@ -266,6 +266,15 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .bulk > div{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .bulk .ask{display:none}.bulk.asking .ask{display:flex}.bulk.asking .first{display:none}
 .empty{text-align:center;padding:64px 16px;color:var(--muted)}
+.avatar{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--accent-soft);color:var(--accent)}
+.avatar.auto{background:var(--panel);color:var(--muted)}
+.theirs{margin-top:14px}
+.theirs .label,.answer .label{font-size:13px;color:var(--muted)}
+.theirs pre{white-space:pre-wrap;font:14px/1.65 var(--sans);background:var(--panel);border-radius:10px;padding:12px 14px;margin:6px 0 0;border-left:3px solid var(--accent);max-height:320px;overflow:auto}
+.card.is-auto .theirs pre{border-left-color:var(--rule)}
+.answer{margin-top:14px;display:grid;gap:8px}
+.answer .hint{font-size:13px;color:var(--muted);margin:0}
+button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
 .empty b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:4px}
 
 /* history */
@@ -315,6 +324,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
     <a href="/review" data-nav="review">To review<small data-count="review"></small></a>
     <a href="/approved" data-nav="approved">Approved<small data-count="approved"></small></a>
     <a href="/apply" data-nav="apply">Apply on site<small data-count="apply"></small></a>
+    <a href="/replies" data-nav="replies">Replies<small data-count="replies"></small></a>
     <a href="/history" data-nav="history">History<small data-count="history"></small></a>
     <a href="/skipped" data-nav="skipped">Skipped<small data-count="skipped"></small></a>
     <a href="/all" data-nav="all">All jobs</a>
@@ -334,7 +344,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
     <div class="actions">
       <button id="btnDraft" data-for="review" title="Claude writes an email for every new job that has none yet">Write emails</button>
       <button id="btnSend" class="good" data-for="approved">Send approved</button>
-      <button id="btnReplies" data-for="history" title="Looks in your Gmail for replies and bounces">Check replies</button>
+      <button id="btnReplies" data-for="replies history" title="Looks in your Gmail for replies and bounces">Check replies</button>
       <button id="btnFollow" data-for="history">Draft follow-ups</button>
       <a class="btn ghost" data-for="history" href="/api/leads.csv" download title="Download all jobs as CSV">CSV</a>
       <select id="range" data-for="find" aria-label="How far back to read LinkedIn"><option value="auto">Since last read</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
@@ -484,6 +494,7 @@ const PAGES = {
   review: ["To review", "Emails Claude wrote for hiring posts with an HR email. Approve them, edit them, or skip the job."],
   approved: ["Approved", (s) => s.schedule.send ? `These go out from your Gmail at ${s.schedule.send}, 20 seconds apart. Send approved sends them now.` : "These go out at the next send."],
   apply: ["Apply on site", "Jobs with no HR email. Copy the note, apply on the site, then mark it applied."],
+  replies: ["Replies", "What HRs wrote back. Claude drafts a short, courteous answer to each one a person wrote: read it, edit it, then Send reply answers in the same Gmail thread. Automatic acknowledgements need no answer."],
   history: ["History", "Every email and on-site application, and what happened after. Click a row to read it."],
   skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
   all: ["All jobs", "Every job the app has seen."],
@@ -492,7 +503,7 @@ const PAGES = {
   sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
 };
-const LIST_PAGES = ["review", "approved", "apply", "history", "skipped", "all", "sites"];
+const LIST_PAGES = ["review", "approved", "apply", "replies", "history", "skipped", "all", "sites"];
 const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", x: "X", reddit: "Reddit", csv: "CSV", manual: "added by you"};
 const fromPath = () => { const p = location.pathname.replace(/^\/+|\/+$/g, ""); return p in PAGES ? p : ""; };
 { const h = location.hash.slice(1); if (location.pathname === "/" && h && h in PAGES) history.replaceState(null, "", "/" + h); }  // old #history bookmarks
@@ -546,7 +557,7 @@ function showPage(s) {
   $("pageTitle").textContent = title;
   $("pageSub").textContent = typeof sub === "function" ? sub(s) : sub;
   document.title = page ? `${title} · Job outreach` : "Job outreach";
-  for (const el of document.querySelectorAll("[data-for]")) el.hidden = el.dataset.for !== page;
+  for (const el of document.querySelectorAll("[data-for]")) el.hidden = !el.dataset.for.split(" ").includes(page);
   $("ph").hidden = page === "";
   if (page !== "") space.stop();
   $("overview").hidden = page !== "";
@@ -833,6 +844,7 @@ async function renderOverview(s) {
   const todo = [
     !s.dry_run && !s.gmail_ready && ["bad", "Gmail is not connected: put the App Password in .env, then run job-outreach restart.", ""],
     lc && !lc.ok && ["bad", `The last LinkedIn read failed: ${lc.text}`, link("find", "Find jobs")],
+    c.replies && ["", `${plural(c.replies, "HR reply needs", "HR replies need")} an answer. A draft is ready.`, link("replies", "Answer")],
     c.review && ["", `${plural(c.review, "email is", "emails are")} written and waiting for your OK.`, link("review", "Review")],
     c.apply && ["", `${plural(c.apply, "job", "jobs")} to apply on the site, each with a note ready to paste.`, link("apply", "Apply")],
     c.approved && ["", `${plural(c.approved, "approved email goes", "approved emails go")} out at ${s.schedule.send || "the next send"}.`, link("approved", "See them")],
@@ -1084,6 +1096,7 @@ const EMPTY = {
 
 async function loadLeads(force) {
   if (page === "history") return loadHistory();
+  if (page === "replies") return loadReplies(force);
   if (page === "sites") return loadSites(force);
   const leads = await api(`/api/leads?view=${page}`);
   // redraw only when something changed, so a 3 s poll never moves the page under you
@@ -1125,6 +1138,85 @@ async function approveAll(button) {
 }
 
 // ---- History: every email that went out, newest first ----
+// ---- Replies: what HRs wrote back, and your answer ----
+const replyEdits = new Map();  // reply id -> the answer you typed but have not saved
+async function loadReplies(force) {
+  const rs = await api("/api/replies");
+  const sig = "replies" + JSON.stringify(rs.map((r) => [r.id, r.status, r.draft, r.error]));
+  if (!force && sig === lastSig && $("list").firstElementChild) return;
+  if (!force && $("list").contains(document.activeElement) && document.activeElement.dataset.r) return;  // you are typing
+  lastSig = sig;
+  $("list").innerHTML = rs.length ? `<div class="cards">${rs.map(replyCard).join("")}</div>`
+    : `<div class="empty"><b>No replies yet</b>When an HR writes back, their message shows here with a short answer ready to edit and send. Check replies looks now; the night run checks too.</div>`;
+}
+
+function replyCard(r) {
+  const who = r.from_name || r.from_addr;
+  const pill = r.status === "sent" ? ["approved", "answered"] : r.status === "new" ? ["approved", "needs an answer"]
+    : r.auto ? ["", "automatic"] : ["", "no answer needed"];
+  const mine = replyEdits.get(r.id), draft = mine ?? r.draft ?? "";
+  let answer;
+  if (r.status === "sent") {
+    answer = `<details class="post"><summary>Your answer, sent ${when(r.sent_at)}</summary><pre>${esc(r.draft)}</pre></details>`;
+  } else if (r.status === "done") {
+    answer = `<div class="row"><p class="hint grow">${!r.auto ? "Marked as no answer needed." : r.lead_status === "active" ? "An automatic message, not a person: no answer needed. It does not count as a reply, so your one follow-up still goes." : "An automatic message, not a person: no answer needed."}</p>
+      <button data-ract="reopen">Answer anyway</button></div>`;
+  } else {
+    answer = `<span class="label">Your answer${mine !== undefined ? ' · <span class="dirty">unsaved changes</span>' : ""}</span>
+      ${r.error ? `<span class="err">${esc(r.error)}</span>` : ""}
+      ${draft ? "" : '<p class="hint">No draft yet: click Write a draft, or type your own.</p>'}
+      <textarea data-r="draft" rows="${Math.min(14, draft.split("\n").length + 2)}" aria-label="Your answer">${esc(draft)}</textarea>
+      <div class="row">
+        <button class="good" data-ract="send" ${draft.trim() ? "" : "disabled"}>Send reply</button>
+        <button data-ract="save" ${mine !== undefined ? "" : "disabled"}>Save edits</button>
+        <button data-ract="draft">${draft ? "Write again" : "Write a draft"}</button>
+        <span class="grow"></span>
+        <button class="ghost" data-ract="done">No answer needed</button>
+      </div>`;
+  }
+  return `<article class="card${r.auto ? " is-auto" : ""}" data-rid="${r.id}">
+    <div class="head"><span class="avatar${r.auto ? " auto" : ""}" aria-hidden="true">${esc((who || "?").trim()[0].toUpperCase())}</span>
+      <h3 class="grow">${esc(r.company || "Unknown company")} <span>· ${esc(r.role || "")}</span></h3>
+      <span class="pill ${pill[0]}">${pill[1]}</span></div>
+    <div class="meta"><span>${esc(r.from_name || "")} <a href="mailto:${esc(r.from_addr)}">${esc(r.from_addr)}</a></span>
+      <span>${when(r.received_at)}</span>${r.post_url ? `<a href="${esc(r.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}</div>
+    <div class="theirs"><span class="label">Their message${r.subject ? `: ${esc(r.subject)}` : ""}</span><pre>${esc(r.body || "(no text)")}</pre></div>
+    <div class="answer">${answer}</div>
+  </article>`;
+}
+
+$("list").addEventListener("input", (e) => {
+  const c = e.target.closest("[data-rid]"); if (!c || e.target.dataset.r !== "draft") return;
+  const id = Number(c.dataset.rid), first = !replyEdits.has(id);
+  replyEdits.set(id, e.target.value);
+  c.querySelector('[data-ract="send"]').disabled = !e.target.value.trim();
+  if (first) { c.querySelector('[data-ract="save"]').disabled = false;
+    c.querySelector(".answer .label").insertAdjacentHTML("beforeend", ' · <span class="dirty">unsaved changes</span>'); }
+});
+
+$("list").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-ract]"); if (!b) return;
+  const c = b.closest("[data-rid]"), id = Number(c.dataset.rid), act = b.dataset.ract;
+  const text = () => c.querySelector('[data-r="draft"]').value;
+  if (act === "send" && !b.classList.contains("confirm")) {  // two clicks, so nothing goes out by accident
+    b.classList.add("confirm"); b.textContent = "Click again to send";
+    setTimeout(() => { if (b.isConnected) { b.classList.remove("confirm"); b.textContent = "Send reply"; } }, 4000);
+    return;
+  }
+  const labels = {send: "Sending...", save: "Saving...", draft: "Writing...", done: "Saving...", reopen: "Opening..."};
+  b.disabled = true; b.textContent = labels[act];
+  try {
+    if (act === "send") {
+      const r = await post(`/api/replies/${id}/send`, {body: text()});
+      say(r.dry_run ? `Dry run: the answer was written to ${r.file}. Nothing was sent.` : `Sent to ${r.sent}, in the same Gmail thread.`);
+    } else if (act === "save") await patch(`/api/replies/${id}`, {draft: text()});
+    else if (act === "draft") { const r = await post(`/api/replies/${id}/draft`); if (r.error) say(r.error, true); }
+    else await patch(`/api/replies/${id}`, {status: act === "done" ? "done" : "new"});
+    replyEdits.delete(id);
+  } catch (err) { say(err.message, true); }
+  await refresh(true);
+});
+
 async function loadHistory() {
   sentRows = await api("/api/history");
   if (!$("histSearch")) {  // build the frame once, so typing in the search box survives the refreshes
@@ -1341,7 +1433,8 @@ $("btnSend").onclick = (e) => run(e.target, "Starting...", async () => {
 $("btnReplies").onclick = (e) => run(e.target, "Checking Gmail...", async () => {
   const r = await post("/api/replies/check");
   const names = (xs) => xs.map((x) => x.split(" <")[0]).join(", ");
-  say(r.message || [r.replied.length ? `New replies: ${names(r.replied)}.` : "No new replies since the last check.",
+  say(r.message || [r.replied.length ? `New replies: ${names(r.replied)}. A draft answer is ready on Replies.` : "No new replies since the last check.",
+    (r.auto || []).length ? `Automatic acknowledgements (no answer needed): ${names(r.auto)}.` : "",
     r.bounced.length ? `Bounced: ${names(r.bounced)}.` : "",
     (r.earlier || []).length ? `Already replied: ${names(r.earlier)} (marked replied in History).` : ""].filter(Boolean).join(" "), false, 12000);
 });

@@ -59,7 +59,8 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "draft_first_email", lambda lead, resume: _with_sig(fake_draft(lead, resume)))
     monkeypatch.setattr(llm, "draft_apply_note", lambda lead, resume: llm.EmailDraft(
         subject=f"Why I fit: {lead['role']}", body="I'm an SDE 2...\n\n- Scale: 50M+ submissions a year.\n\nBased in Noida."))
-    monkeypatch.setattr(mailer, "find_replies", lambda checks: {})
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [])
+    monkeypatch.setattr(llm, "draft_reply", lambda lead, reply: f"Hi {reply['from_name'].split()[0]},\n\nThank you.\n\n{llm.signature()}")
     db.init()
 
 
@@ -236,11 +237,72 @@ def test_replied_lead_gets_no_followup(smtp, monkeypatch):
     approve_all_and_send()
     with db.connect() as con:
         con.execute("UPDATE emails SET sent_at = ? WHERE kind = 'first'", (db.days_ago(6),))
-    monkeypatch.setattr(mailer, "find_replies", lambda checks: {"priya.hr@acmelabs.example": "replied"})
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [
+        m for m in [reply_msg("<r1@acmelabs.example>", "Thanks, have sent to TA")] if m["message_id"] not in known])
     assert pipeline.draft_followups()["drafted"] == 0
     assert [l["company"] for l in pipeline.list_leads("replied")] == ["Acme Labs"]
     again = pipeline.check_replies()  # a second check finds nothing new, but still names the earlier reply
     assert again["replied"] == [] and again["earlier"] == ["Acme Labs <priya.hr@acmelabs.example>"]
+
+
+def reply_msg(mid, body, auto=False, frm="priya.hr@acmelabs.example", name="Priya Sharma"):
+    return {"kind": "reply", "hr_email": "priya.hr@acmelabs.example", "from_name": name, "from_addr": frm,
+            "subject": "Re: Backend Engineer | Test Person", "body": body, "message_id": mid,
+            "references": "<ours@example.com>", "received_at": db.now(), "auto": auto}
+
+
+def test_reply_is_drafted_and_answered_in_the_same_thread(smtp, monkeypatch):
+    pipeline.add_leads([{"post_text": POST}])
+    approve_all_and_send()
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [
+        m for m in [reply_msg("<r1@acmelabs.example>", "Thanks, have sent to TA")] if m["message_id"] not in known])
+    assert pipeline.check_replies()["replied"] == ["Acme Labs <priya.hr@acmelabs.example>"]
+    assert pipeline.check_replies()["replied"] == []          # saved once: a second check finds nothing new
+    [r] = pipeline.list_replies()
+    assert (r["status"], r["auto"], r["company"]) == ("new", 0, "Acme Labs")
+    assert r["draft"].startswith("Hi Priya,") and "Best regards" in r["draft"]
+    assert pipeline.state()["counts"]["replies"] == 1
+
+    with pytest.raises(ValueError):
+        pipeline.send_reply(r["id"], "   ")                   # an empty answer never goes out
+    before = len(smtp.messages)
+    assert pipeline.send_reply(r["id"], "Hi Priya,\n\nThank you for passing it on.\n\nBest regards,\nTest Person")["sent"]
+    msg = smtp.messages[before]
+    assert msg["To"] == "Priya Sharma <priya.hr@acmelabs.example>"
+    assert msg["Subject"] == "Re: Backend Engineer | Test Person"           # not "Re: Re:"
+    assert msg["In-Reply-To"] == "<r1@acmelabs.example>"
+    assert msg["References"] == "<ours@example.com> <r1@acmelabs.example>"  # Gmail keeps it in the same thread
+    assert not list(msg.iter_attachments())                                # no resume again
+    [r] = pipeline.list_replies()
+    assert r["status"] == "sent" and r["draft"].startswith("Hi Priya,\n\nThank you for passing it on.")
+    with pytest.raises(ValueError):
+        pipeline.send_reply(r["id"], "again")                 # never twice
+    assert pipeline.state()["counts"]["replies"] == 0
+
+
+def test_automatic_acknowledgement_is_not_a_reply(smtp, monkeypatch):
+    from email.message import EmailMessage
+    ack = EmailMessage()
+    ack.set_content("Dear Amit,\n\nThank you for sharing your resume. We've received it and added you to\nour talent pool.")
+    assert mailer.is_automatic(ack, "jobs@aptelor.com", mailer.text_of(ack))
+    person = EmailMessage()
+    person.set_content("Thanks.. have sent to TA\n\nOn Thu, 24 Dec 2026 at 10:00, Test <me@example.com>\nwrote:\n> Hi")
+    assert mailer.text_of(person) == "Thanks.. have sent to TA"
+    assert not mailer.is_automatic(person, "vaibhav@happiestminds.example", mailer.text_of(person))
+
+    pipeline.add_leads([{"post_text": POST}])
+    approve_all_and_send()
+    with db.connect() as con:  # marked replied by an older check that could not tell an auto-reply apart
+        con.execute("UPDATE leads SET status = 'replied' WHERE company = 'Acme Labs'")
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [
+        m for m in [reply_msg("<a1@acmelabs.example>", "We've received your resume.", auto=True)] if m["message_id"] not in known])
+    out = pipeline.check_replies()
+    assert out["replied"] == [] and out["auto"] == ["Acme Labs <priya.hr@acmelabs.example>"]
+    [r] = pipeline.list_replies()
+    assert (r["status"], r["auto"], r["draft"]) == ("done", 1, "")  # no answer needed, no Claude call
+    assert [l["company"] for l in pipeline.list_leads("sent")] == ["Acme Labs"]  # open again: its follow-up still goes
+    pipeline.update_reply(r["id"], status="new")             # Answer anyway
+    assert pipeline.list_replies()[0]["status"] == "new"
 
 
 def test_history_lists_every_sent_email(smtp):
@@ -328,7 +390,7 @@ def test_api_paste_and_list():
         assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
         state = http.get("/api/state").json()
         assert state["counts"]["review"] == 1 and state["dry_run"] is True
-        for path in ("/", "/review", "/history", "/find", "/sites", "/settings"):  # each page has its own address
+        for path in ("/", "/review", "/replies", "/history", "/find", "/sites", "/settings"):  # each page has its own address
             assert http.get(path).status_code == 200 and "<title>" in http.get(path).text
         assert http.get("/nope").status_code == 404
         ex = http.get("/api/explore").json()
@@ -460,7 +522,7 @@ def test_mongo_sync_copies_rows_without_files(monkeypatch):
     monkeypatch.setattr(settings, "mongodb_uri", "mongodb+srv://test")
     pipeline.add_leads([{"post_text": POST}])
     out = mongo_sync.sync()
-    assert out["synced"] == {"leads": 1, "emails": 0, "resumes": 1, "site_logins": 0}
+    assert out["synced"] == {"leads": 1, "emails": 0, "replies": 0, "resumes": 1, "site_logins": 0}
     resume_doc = written["resumes"][0]._doc["$set"]
     assert "path" not in resume_doc and resume_doc["label"] == "Main"   # the PDF location never goes up
     assert written["leads"][0]._filter == {"_id": 1}

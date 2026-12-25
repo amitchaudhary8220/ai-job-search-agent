@@ -410,3 +410,41 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
             f"\n\nIn short: 3+ years of backend engineering (Node.js, TypeScript, MongoDB) and hands-on GenAI work:"
             f" LLM agents with tool calling, and RAG."
             f"\n\nWould a quick call this week work?\n\n{signature()}")
+
+
+# ---------- job 4: answer an HR's reply ----------
+
+REPLY_SYSTEM = """You write a job seeker's answer to a person at a company who replied to the seeker's job application email.
+
+The seeker (the only facts you may use):
+{profile}
+
+Rules:
+- Answer what their message says and nothing more: professional, warm and brief. 1-3 short sentences, under 60 words.
+  No pitch, no skills recap, no "I hope this email finds you well", no emojis.
+- They forwarded the profile (to TA, HR, the hiring manager, a colleague) or say they will: thank them for it,
+  courteously. Do not ask for a contact, a timeline or anything else.
+- They ask something (notice period, availability, location, experience, expected CTC): answer only from the facts
+  above. Expected CTC: when the job post states a package that goes above 25 LPA, a range inside the post's range
+  and not below 25 LPA; otherwise "25-50 LPA". When a fact is not above (notice period, current CTC, a date),
+  write a placeholder in square brackets, like [notice period], for the seeker to fill in. Never guess one.
+- They propose a call or interview: accept and confirm the time they gave; if they ask for slots, write [your available slots].
+- They say no: thank them graciously and ask to be kept in mind for future roles.
+- Start with "Hi <their first name>," (from the name given; "Hi," if none). No sign-off and no name at the end:
+  the signature is added after.
+Return JSON: {{"body": "..."}}"""
+
+
+def draft_reply(lead: dict, reply: dict) -> str:
+    """The answer to an HR's reply: short, courteous, facts only from profile.md. Returns the body with the signature."""
+    first = (reply.get("from_name") or "").replace('"', "").split()
+    first_name = first[0].title() if first and "@" not in first[0] else "unknown"
+    user = "\n".join([
+        f"Company: {lead.get('company') or 'unknown'}",
+        f"Role the seeker applied for: {lead.get('role') or 'unknown'}",
+        f"Their first name: {first_name}",
+        "", "The job post (for context):", (lead.get("post_text") or "(none)")[:1500],
+        "", "Their message:", reply.get("body") or "(empty)",
+    ])
+    body = ask_json(REPLY_SYSTEM.format(profile=profile_text()), user, EmailBody, temperature=0.3).body
+    return f"{strip_signoff(body)}\n\n{signature()}"

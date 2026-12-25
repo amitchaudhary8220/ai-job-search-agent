@@ -102,6 +102,15 @@ class EmailEdit(BaseModel):
     body: str
 
 
+class ReplyEdit(BaseModel):
+    draft: str | None = None
+    status: str | None = None   # new | done (no answer needed)
+
+
+class ReplySend(BaseModel):
+    body: str
+
+
 class SkipIn(BaseModel):
     note: str | None = None
 
@@ -119,7 +128,7 @@ class ResumeEdit(BaseModel):
 # ---------- page + state ----------
 
 # The app's pages: one file, and the page shows the part its address names (/review, /history...).
-PAGES = {"review", "approved", "apply", "history", "skipped", "all", "find", "sites", "explore", "settings"}
+PAGES = {"review", "approved", "apply", "replies", "history", "skipped", "all", "find", "sites", "explore", "settings"}
 
 
 @app.get("/")
@@ -299,6 +308,39 @@ def send(background: BackgroundTasks):
 @app.post("/api/replies/check")
 def replies():
     return pipeline.check_replies()
+
+
+@app.get("/api/replies")
+def replies_list():
+    return pipeline.list_replies()
+
+
+@app.post("/api/replies/{rid}/draft")
+def reply_draft(rid: int):
+    try:
+        return pipeline.draft_reply(rid)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.patch("/api/replies/{rid}")
+def reply_edit(rid: int, edit: ReplyEdit):
+    try:
+        pipeline.update_reply(rid, edit.draft, edit.status)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/replies/{rid}/send")
+def reply_send(rid: int, data: ReplySend):
+    """Only from the Send button on the Replies page: you read the answer and click."""
+    try:
+        return pipeline.send_reply(rid, data.body)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/followups/draft")

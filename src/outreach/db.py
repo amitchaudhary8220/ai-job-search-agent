@@ -60,6 +60,25 @@ CREATE TABLE IF NOT EXISTS emails (
     sent_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS emails_lead ON emails(lead_id);
+
+CREATE TABLE IF NOT EXISTS replies (
+    id          INTEGER PRIMARY KEY,
+    lead_id     INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    from_name   TEXT,
+    from_addr   TEXT NOT NULL,
+    subject     TEXT,
+    body        TEXT,                      -- their message, without the quoted earlier emails
+    message_id  TEXT UNIQUE,               -- theirs: our answer sets In-Reply-To to it, so it stays in the thread
+    refs        TEXT,                      -- their References header
+    received_at TEXT,
+    auto        INTEGER NOT NULL DEFAULT 0,  -- 1 = an automatic acknowledgement ("added to our talent pool")
+    status      TEXT NOT NULL DEFAULT 'new', -- new (needs an answer) | sent | done (no answer needed)
+    draft       TEXT NOT NULL DEFAULT '',  -- our answer: Claude's draft, then your edits
+    error       TEXT,
+    sent_at     TEXT,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS replies_lead ON replies(lead_id);
 """
 
 LEAD_COLUMNS = ("company", "role", "hr_name", "hr_email", "location", "experience", "post_url",
@@ -100,10 +119,24 @@ def init() -> None:
         con.execute("""UPDATE emails SET status = 'failed', error = 'interrupted while sending: check Gmail Sent before approving again'
                        WHERE status = 'sending' AND sent_at < ?""",
                     ((datetime.now() - timedelta(minutes=15)).isoformat(timespec="seconds"),))
+        con.execute("""UPDATE replies SET status = 'new', error = 'interrupted while sending: check Gmail Sent before sending again'
+                       WHERE status = 'sending'""")
         # First run: the resume from RESUME_PATH in .env becomes the default one.
         if not con.execute("SELECT 1 FROM resumes").fetchone() and settings.resume_path.is_file():
             con.execute("INSERT INTO resumes (label, use_for, path, is_default, created_at) VALUES (?, ?, ?, 1, ?)",
                         (settings.resume_label, settings.resume_use_for, str(settings.resume_path), now()))
+
+
+# ---------- replies ----------
+
+def add_reply(con, lead_id: int, m: dict) -> int | None:
+    """Save one message an HR sent us. Returns its id, or None if it was saved before."""
+    cur = con.execute("""INSERT OR IGNORE INTO replies (lead_id, from_name, from_addr, subject, body, message_id, refs,
+                         received_at, auto, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                      (lead_id, m.get("from_name"), m["from_addr"], m.get("subject"), m.get("body"), m.get("message_id") or None,
+                       m.get("references"), m.get("received_at"), int(bool(m.get("auto"))),
+                       "done" if m.get("auto") else "new", now()))
+    return cur.lastrowid if cur.rowcount else None
 
 
 # ---------- resumes ----------
