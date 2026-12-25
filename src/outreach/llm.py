@@ -218,8 +218,13 @@ How to fill it:
   client: "for the <role> role for your <what the post says the client does> client", never the raw
   "(for an unnamed client)" or "at your client". If the job was not found on LinkedIn, write
   "I came across the <role> opening at <company>." instead.
-- <GENAI LINE>: if the job does not ask for AI / LLM / GenAI work, write exactly "I also build GenAI features
-  with LLM tool calling and RAG." If it does, delete it: the GenAI add-ons say more.
+- <GENAI LINE>: never skip the AI side. If the job does not ask for AI / LLM / GenAI work, write the one GenAI fact from the profile
+  that best fits this company or post, starting "On the GenAI side, I": the Jira assistant (LLM tool calling over
+  ~20 APIs) for SaaS, internal tools or workflow products; the RAG document Q&A for documents, search, knowledge or
+  content products; the receptionist agent (a tool-calling LLM agent) for customer support, voice or bookings;
+  the summarizer with LLM evals for data, analytics or quality work. One sentence, at most 22 words, no tool list.
+  If nothing fits better, write exactly "I also build GenAI features with LLM tool calling and RAG."
+  If the job does ask for AI, delete it: the GenAI add-ons say more.
 - <ADD-ONS>: what the post stresses most, matched to the menu: at most 2 add-ons, best match first, ONE short
   sentence each: what you built and its number. Name a tool only when the post names it (an AI job naming
   LangChain or RAG keeps those); no bracketed implementation details like "(MongoDB aggregation cursor to
@@ -272,8 +277,13 @@ How to fill it:
   from the profile or the proof-point list; every bullet a different fact. Name a tool only when the post names
   it. No bracketed implementation details. A job about AI / LLMs (or at a company whose product is AI) gets the
   GenAI and RAG facts as bullets; a plain backend job gets backend bullets only.
-- <GENAI LINE>: if no bullet is about GenAI, write exactly "I also build GenAI features with LLM tool calling and
-  RAG." Otherwise delete it.
+- <GENAI LINE>: never skip the AI side. If no bullet is about GenAI, write the one GenAI fact from the profile
+  that best fits this company or post, starting "On the GenAI side, I": the Jira assistant (LLM tool calling over
+  ~20 APIs) for SaaS, internal tools or workflow products; the RAG document Q&A for documents, search, knowledge or
+  content products; the receptionist agent (a tool-calling LLM agent) for customer support, voice or bookings;
+  the summarizer with LLM evals for data, analytics or quality work. One sentence, at most 22 words, no tool list.
+  If nothing fits better, write exactly "I also build GenAI features with LLM tool calling and RAG."
+  Otherwise delete it.
 - 2 bullets, or 3 when the post clearly asks for a third area the profile covers. Never pad.
 - If the job's main stack is one the profile does not list (Spring Boot, Go, .NET, Django...), never claim it and
   never apologise for it: the bullets carry the backend work that transfers (the platform at scale, databases,
@@ -384,4 +394,6 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
     sent_on = date.fromisoformat(sent_on).strftime("%-d %b")
     return (f"{greeting}\n\nFollowing up on my email from {sent_on} about the {lead.get('role') or 'open'} role"
             f" at {lead.get('company') or 'your company'}. I'm still keen on it, and my resume is attached again."
+            f"\n\nIn short: 3+ years of backend engineering (Node.js, TypeScript, MongoDB) and hands-on GenAI work:"
+            f" LLM agents with tool calling, and RAG."
             f"\n\nWould a quick call this week work?\n\n{signature()}")

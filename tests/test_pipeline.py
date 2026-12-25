@@ -209,6 +209,7 @@ def test_live_send_then_followup_in_same_thread(smtp):
     pipeline.approve_all_drafts()
     pipeline.send_approved()
     followup = smtp.messages[1]
+    assert "hands-on GenAI work" in followup.get_body(('plain',)).get_content()  # every message carries the AI side
     assert followup["Subject"].startswith("Re: ")
     assert followup["In-Reply-To"] == first["Message-ID"]
     assert pipeline.draft_followups()["drafted"] == 0  # only one follow-up, ever
