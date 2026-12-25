@@ -638,6 +638,26 @@ SOURCES_LATER = [
 ]
 
 
+def source_links() -> dict:
+    """Per source, the exact pages the app reads, so a click shows what the app sees (LinkedIn and X: past 24 hours)."""
+    from urllib.parse import unquote
+    from . import boards, collector
+    def query_of(url, key):
+        return unquote(url.split(f"{key}=")[1].split("&")[0]).replace(" since:", " · since ")
+    links = {"linkedin": [(query_of(u, "keywords"), u) for u in collector.search_urls("24h", "linkedin")],
+             "x": [(query_of(u, "q").split(" · since")[0], u) for u in collector.search_urls("24h", "x")],
+             "hn": [("This month's \"Who is hiring?\" thread (newest first)", "https://news.ycombinator.com/submitted?id=whoishiring")],
+             "wellfound": [(f"{slug.replace('-', ' ').title()} · India", f"https://wellfound.com/role/l/{slug}/india")
+                           for slug in boards.WELLFOUND_ROLES]
+                          + [(f"{slug.replace('-', ' ').title()} · Remote", f"https://wellfound.com/role/r/{slug}")
+                             for slug in boards.WELLFOUND_ROLES],
+             "yc": [("Software engineer · India", "https://www.ycombinator.com/jobs/role/software-engineer/india"),
+                    ("Software engineer · Remote", "https://www.ycombinator.com/jobs/role/software-engineer/remote")],
+             "cutshort": [(slug.replace("-jobs", "").replace("-in-", " · ").replace("-", " ").replace("ncr gurgaon noida", "NCR, Gurgaon, Noida").capitalize(),
+                           f"https://cutshort.io/jobs/{slug}") for slug in boards.CUTSHORT_ROLES]}
+    return {k: [{"label": label, "url": url} for label, url in v] for k, v in links.items()}
+
+
 def sources_overview() -> dict:
     """Per source: how many jobs it gave, how many were emailed, applied to on the site, or still to apply."""
     from . import collector  # collector imports this module: import it late
@@ -652,7 +672,8 @@ def sources_overview() -> dict:
             FROM leads l GROUP BY l.source""")}
     boards_on = {b.strip() for b in settings.boards.split(",")}
     night_on = bool(schedule().get("night"))
-    used = [{"key": k, "name": n, "url": u, "how": how, "about": about,
+    links = source_links()
+    used = [{"key": k, "name": n, "url": (links.get(k) or [{"url": u}])[0]["url"], "links": links.get(k, []), "how": how, "about": about,
              "on": night_on and (k in collector.browser_sites() or k in boards_on),
              **{c: (rows.get(k) or {}).get(c) or 0 for c in ("jobs", "emailed", "applied", "to_apply")}}
             for k, n, u, how, about in SOURCES_INFO]

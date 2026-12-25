@@ -199,6 +199,9 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .stats b{font-size:22px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .stats p{margin:0;font-size:14px;line-height:1.5}
 .src{display:inline-block;margin-top:3px;font-size:12px;color:var(--muted)}
+details.reads{margin-top:8px}
+details.reads ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.7}
+details.reads a{overflow-wrap:anywhere}
 a.src:hover{color:var(--accent);text-decoration:none}
 .mkt .note{margin:auto 0 0;padding:12px 14px;border-radius:10px;background:var(--panel);font-size:13px;color:var(--muted)}
 .mkt .stats{margin-bottom:16px}
@@ -880,16 +883,28 @@ function renderFind(s) {
     const r = from.sites[key], bad = r.error || r.ok === false;
     return `<p class="last${bad ? " bad" : ""}">Last run ${esc(when(from.at))}: ${esc(r.text.replace(/^[^:]+: /, ""))}</p>`;
   };
+  const sig = JSON.stringify([s.sources, s.last_collect, s.last_boards]);
+  if ($("sources").dataset.sig === sig) return;  // unchanged: no redraw, so an open list stays open
+  $("sources").dataset.sig = sig;
   $("sources").innerHTML = s.sources.used.map((x) => {
     const nums = [[x.jobs, x.jobs === 1 ? "job" : "jobs"], [x.emailed, "emailed"], [x.applied, "applied on site"], [x.to_apply, "to apply"]]
       .filter(([n], i) => n || i === 0).map(([n, w]) => `${n} ${w}`).join(" · ");
     return `<div class="site">
       <div class="row"><a class="name grow" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>
         ${x.on ? "" : '<span class="tag off">off</span>'}<span class="tag ${x.how}">${x.how === "email" ? "sends email" : "apply on site"}</span></div>
-      <p class="how">${esc(x.about)}</p><p class="nums">${esc(nums)}</p>${lastRun(x.key)}</div>`;
+      <p class="how">${esc(x.about)}</p><p class="nums">${esc(nums)}</p>${lastRun(x.key)}
+      ${x.links.length > 1 ? `<details class="reads" data-key="${esc(x.key)}" ${openReads.has(x.key) ? "open" : ""}>
+        <summary>${x.key === "linkedin" || x.key === "x" ? `The ${x.links.length} searches it runs (past 24 hours)` : `The ${x.links.length} pages it reads`}</summary>
+        <ul>${x.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a></li>`).join("")}</ul></details>` : ""}</div>`;
   }).join("");
   $("sourcesLater").innerHTML = s.sources.later.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join("");
 }
+
+const openReads = new Set();  // which "pages it reads" lists you opened
+$("sources").addEventListener("toggle", (e) => {
+  const d = e.target.closest("details.reads"); if (!d) return;
+  d.open ? openReads.add(d.dataset.key) : openReads.delete(d.dataset.key);
+}, true);
 
 // ---- Explore: tech firms, the skills your posts ask for, who posts most ----
 let exploreData = null, firmKind = "All", firmSector = "";
