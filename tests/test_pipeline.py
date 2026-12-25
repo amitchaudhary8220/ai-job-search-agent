@@ -3,6 +3,7 @@
 Run:  uv run pytest -q
 """
 
+import json
 import smtplib
 import socket
 from email import message_from_bytes, policy
@@ -710,3 +711,31 @@ def test_apply_note_is_a_fit_pitch_not_an_email(monkeypatch):
     assert "strong fit for THIS job" in seen["system"] and "I've already built what this role needs" in seen["system"]
     assert "{" not in seen["system"].split("Return JSON")[0]       # every template slot was filled
     assert "We need Go and Kafka" in seen["user"] and "Recruiter" not in seen["user"]
+
+
+REAL_ANALYZE_POST = llm.analyze_post  # saved at import, before the fixture swaps in a fake
+
+
+def test_scoring_uses_the_cheap_model_and_every_call_sends_the_effort(monkeypatch):
+    calls = []
+
+    class Done:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, cmd):
+            calls.append(cmd)
+            self.stdout = json.dumps({"is_error": False, "structured_output": {
+                "company": "Acme", "role": "Backend Engineer", "hr_name": "", "hr_email": "", "location": "",
+                "experience": "", "fit_score": 7, "fit_reason": "ok", "red_flags": [], "resume": None, "body": "Hi"}})
+
+    monkeypatch.setattr(settings, "llm_backend", "claude")
+    monkeypatch.setattr(settings, "claude_model", "sonnet")
+    monkeypatch.setattr(settings, "score_model", "haiku")
+    monkeypatch.setattr(settings, "claude_effort", "medium")
+    monkeypatch.setattr(llm.subprocess, "run", lambda cmd, **kw: Done(cmd))
+    REAL_ANALYZE_POST("Acme is hiring a Backend Engineer, mail jobs@acme.example", [])
+    llm.ask_json("system", "user", llm.EmailBody)                      # writing: the default model
+    flag = lambda cmd, name: cmd[cmd.index(name) + 1]
+    assert flag(calls[0], "--model") == "haiku" and flag(calls[1], "--model") == "sonnet"
+    assert all(flag(c, "--effort") == "medium" for c in calls)

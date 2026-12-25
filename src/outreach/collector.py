@@ -239,6 +239,7 @@ def _read_site(site: str, range_key: str, max_posts: int) -> tuple[list[dict], s
     """One Claude run in your Brave for one site. Returns the posts it kept and the log file."""
     log = LOG_DIR / f"collect-{site}-{datetime.now():%Y%m%d-%H%M%S}.json"
     cmd = [settings.claude_bin, "-p", "--chrome", "--model", settings.claude_model,
+           *(["--effort", settings.claude_effort] if settings.claude_effort else []),
            "--tools", "ToolSearch",
            "--allowedTools", "ToolSearch", "mcp__claude-in-chrome",
            "--permission-mode", "dontAsk",

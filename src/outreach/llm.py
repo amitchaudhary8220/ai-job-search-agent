@@ -74,20 +74,25 @@ class EmailDraft(BaseModel):
     body: str
 
 
-def ask_json(system: str, user: str, shape: type[BaseModel], temperature: float = 0.2) -> BaseModel:
-    """Ask for JSON in `shape`, validated with pydantic. Tries up to 3 times."""
-    ask = _ask_claude if settings.llm_backend == "claude" else _ask_inception
+def ask_json(system: str, user: str, shape: type[BaseModel], temperature: float = 0.2,
+             model: str | None = None) -> BaseModel:
+    """Ask for JSON in `shape`, validated with pydantic. Tries up to 3 times.
+    model: a cheaper Claude model for simple jobs (scoring); writing uses CLAUDE_MODEL."""
     last_error = None
     for _ in range(3):
         try:
-            return ask(system, user, shape, temperature)
+            if settings.llm_backend == "claude":
+                return _ask_claude(system, user, shape, temperature, model)
+            return _ask_inception(system, user, shape, temperature)
         except (ValidationError, ValueError) as e:
             last_error = e
     raise ValueError(f"the LLM did not return a valid {shape.__name__}: {last_error}")
 
 
-def _ask_claude(system: str, user: str, shape: type[BaseModel], temperature: float) -> BaseModel:
-    cmd = [settings.claude_bin, "-p", "--model", settings.claude_model,
+def _ask_claude(system: str, user: str, shape: type[BaseModel], temperature: float,
+                model: str | None = None) -> BaseModel:
+    cmd = [settings.claude_bin, "-p", "--model", model or settings.claude_model,
+           *(["--effort", settings.claude_effort] if settings.claude_effort else []),
            "--system-prompt", system,
            "--tools", "",                 # no tools: it can read and answer, nothing else
            "--strict-mcp-config",         # no MCP servers (no Chrome, no Drive...)
@@ -175,7 +180,7 @@ def analyze_post(text: str, resumes: list[dict], posted: str | None = None) -> P
     system = ANALYZE_SYSTEM.format(profile=profile_text(), emails=emails or "[] (there is no email: use null)",
                                    resumes=describe_resumes(resumes))
     age = f"LinkedIn shows it was posted {posted} ago.\n\n" if posted else ""
-    result = ask_json(system, f"{age}The post:\n\n{text}", PostAnalysis)
+    result = ask_json(system, f"{age}The post:\n\n{text}", PostAnalysis, model=settings.score_model)
     result.hr_email = pick_email(result.hr_email, text)
     labels = {r["label"].lower(): r["label"] for r in resumes}
     result.resume = labels.get((result.resume or "").strip().lower())  # an unknown label = use the default

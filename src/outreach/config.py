@@ -39,7 +39,9 @@ def _path(name: str, default: str) -> Path:
 class Settings:
     # LLM. "claude" = the claude CLI on your subscription (default). "inception" = Mercury API, like projects 1-4.
     llm_backend: str = field(default_factory=lambda: _env("LLM_BACKEND", "claude").lower())
-    claude_model: str = field(default_factory=lambda: _env("CLAUDE_MODEL", "sonnet"))
+    claude_model: str = field(default_factory=lambda: _env("CLAUDE_MODEL", "sonnet"))   # writing + reading LinkedIn
+    score_model: str = field(default_factory=lambda: _env("SCORE_MODEL", "haiku"))      # scoring a post: cheap is enough
+    claude_effort: str = field(default_factory=lambda: _env("OUTREACH_EFFORT", "medium"))  # low/medium/high, every call
     claude_bin: str = field(default_factory=lambda: _env("CLAUDE_BIN") or shutil.which("claude") or "claude")
     inception_api_key: str = field(default_factory=lambda: _env("INCEPTION_API_KEY"))
     model: str = field(default_factory=lambda: _env("INCEPTION_MODEL", "mercury-2.5"))
@@ -67,7 +69,7 @@ class Settings:
     collect_max_posts: int = field(default_factory=lambda: _int("COLLECT_MAX_POSTS", 25))
     # The sites Claude reads in your Brave with your logins, in this order (collector.py): linkedin, x
     # (reddit is written too, but the Claude browser extension is not allowed on reddit.com, so it is off)
-    browser_sites: str = field(default_factory=lambda: _env("BROWSER_SITES", "linkedin,x"))
+    browser_sites: str = field(default_factory=lambda: _env("BROWSER_SITES", "linkedin"))
     # The scheduled night job only runs inside this window (your Claude plan is idle then).
     # A run that fails (Brave closed, network) is retried every NIGHT_RETRY_MINUTES while still inside it.
     night_window: str = field(default_factory=lambda: _env("NIGHT_WINDOW", "00:00-05:00"))
