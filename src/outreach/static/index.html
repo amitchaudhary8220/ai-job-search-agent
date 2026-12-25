@@ -188,6 +188,30 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .explore-sec > h2{font-size:17px;font-weight:650;margin:0 0 4px;letter-spacing:-.01em}
 .explore-sec > p{margin:0 0 14px;color:var(--muted);font-size:14px}
 .toplist{display:flex;flex-wrap:wrap;gap:8px}
+.mkt{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:stretch}
+.mkt .panel{position:relative;overflow:hidden;padding:22px 24px 20px;display:flex;flex-direction:column}
+.mkt .panel::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--grad);opacity:.85}
+.mkt h3{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.mkt .lede{margin:2px 0 16px;font-size:13px;color:var(--muted)}
+.stats{list-style:none;margin:0;padding:0;display:grid}
+.stats li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--rule)}
+.stats li:first-child{border-top:0;padding-top:0}
+.stats b{font-size:22px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats p{margin:0;font-size:14px;line-height:1.5}
+.src{display:inline-block;margin-top:3px;font-size:12px;color:var(--muted)}
+a.src:hover{color:var(--accent);text-decoration:none}
+.mkt .note{margin:auto 0 0;padding:12px 14px;border-radius:10px;background:var(--panel);font-size:13px;color:var(--muted)}
+.mkt .stats{margin-bottom:16px}
+.rbs{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.rb-top{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px}
+.rb-top b{font-weight:650;font-variant-numeric:tabular-nums}
+.rb-track{position:relative;height:8px;border-radius:99px;background:var(--panel)}
+.rb-track i{position:absolute;top:0;bottom:0;border-radius:99px;background:var(--grad)}
+.rb.dim .rb-track i{background:var(--muted);opacity:.5}
+.axis{display:flex;justify-content:space-between;margin:6px 0 2px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.filters{display:grid;gap:10px;margin:0 0 18px}
+.filters .row{flex-wrap:nowrap;align-items:center}
+.filters label{flex:none;width:52px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .facts{list-style:none;margin:0;padding:0;display:grid;gap:12px;font-size:14px}
 .facts li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;align-items:baseline}
 .facts b{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--accent);font-variant-numeric:tabular-nums}
@@ -365,34 +389,47 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
   <section id="explore" hidden>
     <div class="explore-sec" style="margin-top:0">
       <h2>The market right now</h2>
-      <p>From published 2026 reports and salary sites. Treat the numbers as direction, not exact: the sources use different methods and often disagree.</p>
-      <div class="three">
-        <div class="panel"><h2>Trending skills</h2><ul class="facts">
-          <li><b>#1</b><span>Agentic AI was the most-named AI skill in India's GCC job ads in 2026, ahead of GenAI and LLMs. <small><a href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM</a></small></span></li>
-          <li><b>+260%</b><span>Demand for agentic AI engineers in India, year on year. <small>CIEL HR, via <a href="https://dinesh.ai.in/blog/260-percent-agentic-ai-demand-india-workforce-transition-2026" target="_blank" rel="noopener">this summary</a></small></span></li>
-          <li><b>+86%</b><span>LLM engineer demand; MLOps engineers +82%. <small>CIEL HR</small></span></li>
-          <li><b>+58%</b><span>Projected rise in demand for GenAI and LLM skills in 2026. <small>foundit, via <a href="https://www.wisemonk.io/blogs/ai-skills-global-companies-hiring-indians-for" target="_blank" rel="noopener">Wisemonk</a></small></span></li>
-          <li><b>Basics</b><span>Solid backend skills are still the most asked for, with AI work on top. <small><a href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM</a></small></span></li>
-        </ul></div>
-        <div class="panel"><h2>Highest-paid skills</h2><ul class="facts">
-          <li><b>+25–40%</b><span>LLM / GenAI systems: pay above the role's median. <small><a href="https://www.ownyourcareer.in/salary/rankings/highest-paying-skills" target="_blank" rel="noopener">OwnYourCareer</a></small></span></li>
-          <li><b>+20–35%</b><span>ML platform / MLOps. <small>same source</small></span></li>
-          <li><b>+15–30%</b><span>Kubernetes and SRE. <small>same source</small></span></li>
-          <li><b>₹28–45L</b><span>GenAI / MLOps engineers, against ₹18–32L for backend engineering. <small><a href="https://salaryscopeai.com/insights" target="_blank" rel="noopener">SalaryScope</a></small></span></li>
-        </ul></div>
-        <div class="panel"><h2>Who pays</h2><ul class="facts">
-          <li><b>₹1.04 Cr</b><span>Airbnb: the highest average software engineer pay in India on Levels.fyi (all levels, Dec 2025). <small><a href="https://www.levels.fyi/t/software-engineer/locations/india" target="_blank" rel="noopener">Levels.fyi</a></small></span></li>
-          <li><b>₹22–24L</b><span>Software Engineer 2 across companies, on AmbitionBox data. <small><a href="https://100xfounder.com/software-engineer-salary-india/" target="_blank" rel="noopener">compiled here</a></small></span></li>
-          <li><b>₹9.7L</b><span>The average software engineer in India, all companies and levels. <small><a href="https://www.masaischool.com/resources/software-engineer-salary-in-india" target="_blank" rel="noopener">AmbitionBox, via Masai</a></small></span></li>
-          <li><b>Per firm</b><span>Each card below links to that firm's pay on AmbitionBox, Glassdoor and Levels.fyi.</span></li>
-        </ul></div>
+      <p>From published 2026 reports and salary sites. A direction, not exact figures: the sources use different methods and often disagree.</p>
+      <div class="mkt">
+        <div class="panel">
+          <h3>Trending skills</h3><p class="lede">What Indian job ads ask for more and more</p>
+          <ul class="stats">
+            <li><b>#1</b><div><p>Agentic AI: the most-named AI skill in India's GCC job ads, ahead of GenAI and LLMs</p><a class="src" href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM ↗</a></div></li>
+            <li><b>+260%</b><div><p>Demand for agentic AI engineers, year on year</p><a class="src" href="https://dinesh.ai.in/blog/260-percent-agentic-ai-demand-india-workforce-transition-2026" target="_blank" rel="noopener">CIEL HR ↗</a></div></li>
+            <li><b>+86%</b><div><p>LLM engineers; MLOps engineers +82%</p><span class="src">CIEL HR</span></div></li>
+            <li><b>+58%</b><div><p>Projected demand for GenAI and LLM skills in 2026</p><a class="src" href="https://www.wisemonk.io/blogs/ai-skills-global-companies-hiring-indians-for" target="_blank" rel="noopener">foundit ↗</a></div></li>
+          </ul>
+          <p class="note">Solid backend skills are still the most asked for; AI work comes on top. <a class="src" href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM ↗</a></p>
+        </div>
+        <div class="panel">
+          <h3>Highest-paid skills</h3><p class="lede">Pay above the role's median</p>
+          <ul class="rbs"><li class="rb "><div class="rb-top"><span>LLM / GenAI systems</span><b>+25–40%</b></div><div class="rb-track"><i style="left:50%;width:30%"></i></div></li><li class="rb "><div class="rb-top"><span>ML platform / MLOps</span><b>+20–35%</b></div><div class="rb-track"><i style="left:40%;width:30%"></i></div></li><li class="rb "><div class="rb-top"><span>Kubernetes & SRE</span><b>+15–30%</b></div><div class="rb-track"><i style="left:30%;width:30%"></i></div></li></ul>
+          <div class="axis"><span>0%</span><span>25%</span><span>50%</span></div>
+          <a class="src" href="https://www.ownyourcareer.in/salary/rankings/highest-paying-skills" target="_blank" rel="noopener">OwnYourCareer ↗</a>
+          <p class="lede" style="margin-top:18px">Mid-level pay band, per year</p>
+          <ul class="rbs"><li class="rb "><div class="rb-top"><span>GenAI / MLOps engineer</span><b>₹28–45L</b></div><div class="rb-track"><i style="left:56%;width:34%"></i></div></li><li class="rb dim"><div class="rb-top"><span>Backend engineer</span><b>₹18–32L</b></div><div class="rb-track"><i style="left:36%;width:28%"></i></div></li></ul>
+          <div class="axis"><span>₹0</span><span>₹25L</span><span>₹50L</span></div>
+          <a class="src" href="https://salaryscopeai.com/insights" target="_blank" rel="noopener">SalaryScope ↗</a>
+        </div>
+        <div class="panel">
+          <h3>Who pays</h3><p class="lede">Software engineers in India</p>
+          <ul class="stats">
+            <li><b>₹1.04 Cr</b><div><p>Airbnb: the highest average pay on Levels.fyi, all levels (Dec 2025)</p><a class="src" href="https://www.levels.fyi/t/software-engineer/locations/india" target="_blank" rel="noopener">Levels.fyi ↗</a></div></li>
+            <li><b>₹22–24L</b><div><p>Software Engineer 2, across companies</p><a class="src" href="https://100xfounder.com/software-engineer-salary-india/" target="_blank" rel="noopener">AmbitionBox data ↗</a></div></li>
+            <li><b>₹9.7L</b><div><p>The average software engineer, all companies and levels</p><a class="src" href="https://www.masaischool.com/resources/software-engineer-salary-in-india" target="_blank" rel="noopener">AmbitionBox data ↗</a></div></li>
+          </ul>
+          <p class="note">Each firm below links to its own pay on AmbitionBox, Glassdoor and Levels.fyi.</p>
+        </div>
       </div>
     </div>
     <div class="explore-sec">
       <h2>Top tech and AI firms</h2>
       <p>Where they are, and the kind of company (my labels), from general knowledge; each careers page has the current openings. "In your feed" counts jobs from that firm the app has collected. <b id="firmCount"></b></p>
-      <div class="row" style="align-items:flex-start;margin-bottom:16px"><div class="chips2 grow" id="firmKinds" style="margin:0"></div>
-        <select id="firmSector" aria-label="Sector" style="width:auto;font-size:14px;min-height:34px;padding:0 10px"></select></div>
+      <div class="filters">
+        <div class="row"><label>Type</label><div class="chips2 grow" id="firmKinds" style="margin:0"></div>
+          <select id="firmSector" aria-label="Sector" style="width:auto;font-size:14px;min-height:34px;padding:0 10px"></select></div>
+        <div class="row"><label>Kind</label><div class="chips2 grow" id="firmTags" style="margin:0"></div></div>
+      </div>
       <div class="sites" id="firms"></div>
     </div>
     <div class="explore-sec"><h2>Skills in your job posts</h2><p id="skillsNote"></p><ul class="bars" id="skills"></ul></div>
@@ -831,7 +868,8 @@ async function renderExplore(force) {
   if (!exploreData || force) exploreData = await api("/api/explore");
   const d = exploreData, kinds = ["All", ...new Set(d.firms.map((x) => x.kind))], tags = [...new Set(d.firms.flatMap((x) => x.tags))];
   const chip = (k) => `<button class="${k === firmKind ? "on" : ""}" data-kind="${esc(k)}">${esc(k)}</button>`;
-  $("firmKinds").innerHTML = kinds.map(chip).join("") + '<span class="sep"></span>' + tags.map(chip).join("");
+  $("firmKinds").innerHTML = kinds.map(chip).join("");
+  $("firmTags").innerHTML = tags.map(chip).join("");
   const sectors = [...new Set(d.firms.map((x) => x.sector))].sort();
   $("firmSector").innerHTML = `<option value="">All sectors</option>` + sectors.map((x) => `<option ${x === firmSector ? "selected" : ""}>${esc(x)}</option>`).join("");
   const shown = d.firms.filter((x) => (firmKind === "All" || x.kind === firmKind || x.tags.includes(firmKind)) && (!firmSector || x.sector === firmSector));
@@ -853,7 +891,7 @@ async function renderExplore(force) {
   $("topCompanies").innerHTML = d.top_companies.map((x) => `<span>${esc(x.name)}<em>${x.jobs}</em></span>`).join("") || '<span class="muted">No jobs collected yet.</span>';
 }
 $("firmSector").addEventListener("change", (e) => { firmSector = e.target.value; renderExplore(false); });
-$("firmKinds").addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (b) { firmKind = b.dataset.kind; renderExplore(false); } });
+for (const id of ["firmKinds", "firmTags"]) $(id).addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (b) { firmKind = b.dataset.kind === firmKind && b.dataset.kind !== "All" ? "All" : b.dataset.kind; renderExplore(false); } });
 
 // ---- Settings: how the app runs (from .env), and the resumes ----
 function renderSettings(s) {
