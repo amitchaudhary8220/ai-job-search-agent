@@ -238,7 +238,11 @@ How to fill it:
   Never repeat a fact the base already states. {resume_focus}
 - <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
   ", open to <that city>", or ", open to remote" for a remote job; then "." If the profile states a
-  notice period, add " Notice period: <it>." Nothing else.
+  notice period, add " Notice period: <it>."
+  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
+  rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
+  (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
+  salary when the post does not ask, never state a current CTC, nothing else.
 - Never write filler: "I'm writing to express my interest", "I would appreciate the opportunity",
   "particularly interests me", "passionate", "excited", "perfect fit", compliments about the company.
 - Never list basics every backend developer has, even when the post asks for them: OAuth, JWT, REST APIs,
@@ -296,7 +300,11 @@ How to fill it:
   <FACTS> with "I also know core Java." Nothing stronger.
 - <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
   ", open to <that city>", or ", open to remote" for a remote job; then ". " If the profile states a notice
-  period, add "Notice period: <it>." Nothing else.
+  period, add "Notice period: <it>."
+  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
+  rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
+  (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
+  salary when the post does not ask, never state a current CTC, nothing else.
 - No greeting, no "I came across", no "my resume is attached", no call or meeting ask, no sign-off, no name.
 - Never write filler: "passionate", "excited", "perfect fit", "I believe", "I would love", compliments about
   the company.
