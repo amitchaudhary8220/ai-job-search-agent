@@ -249,6 +249,10 @@ a.src:hover{color:var(--accent);text-decoration:none}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:13px;margin:10px 0 0}
 .meta select{width:auto;padding:1px 6px;font-size:13px;min-height:0;border-color:transparent;background:var(--panel)}
 .reason{margin:10px 0 0}
+.skills{margin:8px 0 0;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.skills b{color:var(--ink);font-weight:600;margin-right:4px}
+.skills .k{padding:1px 8px;border-radius:99px;background:var(--good-soft);color:var(--good)}
+.skills .k.miss{background:var(--panel);color:var(--muted)}
 .warns{margin-top:6px;font-size:13px;color:var(--warn)}
 .warn + .warn::before{content:" · "}
 details.post{margin-top:10px}
@@ -908,6 +912,9 @@ async function renderExplore(force) {
       <div class="row"><b class="grow">${esc(x.name)}</b>${x.in_feed ? `<span class="feed">${plural(x.in_feed, "job", "jobs")} in your feed</span>` : ""}</div>
       <span class="kind"><b style="font-weight:600;color:var(--ink)">${esc(x.sector)}</b> · ${esc(x.kind)} · ${esc(x.tags.join(", "))}</span>
       <p class="how">${esc(x.cities)}</p>
+      <div class="row small" style="gap:12px">
+        <a href="https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(x.name)}" target="_blank" rel="noopener">LinkedIn ↗</a>
+        <a href="https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${x.name} recruiter India`)}" target="_blank" rel="noopener" title="People search: find an HR person to email">Recruiters ↗</a></div>
       <div class="row"><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Careers ↗</a><span class="grow"></span>
         <span class="pay">Pay:${[["ambitionbox.com", "AmbitionBox"], ["glassdoor.co.in", "Glassdoor"], ["levels.fyi", "Levels"]].map(([site, label]) =>
           `<a href="https://www.google.com/search?q=${encodeURIComponent(`${x.name} software engineer salary India site:${site}`)}" target="_blank" rel="noopener">${label}</a>`).join("")}</span></div>
@@ -998,6 +1005,14 @@ function resumeSelect(lead) {
   return `<label>Resume <select data-act="resume"><option value="" ${!lead.resume_id ? "selected" : ""}>default</option>${opts.join("")}</select></label>`;
 }
 
+// "Matches 5 of 7 skills": the skills the post names that are in your profile (green) and the ones that are not (grey)
+function skillLine(k) {
+  if (!k || !(k.have.length + k.missing.length)) return "";
+  const n = k.have.length + k.missing.length;
+  return `<div class="skills" title="Skills this post names, checked against your profile"><b>Matches ${k.have.length} of ${n} skill${n === 1 ? "" : "s"}</b>` +
+    k.have.map((x) => `<span class="k">${esc(x)}</span>`).join("") + k.missing.map((x) => `<span class="k miss">missing: ${esc(x)}</span>`).join("") + "</div>";
+}
+
 function card(l) {
   const fitClass = l.fit_score == null ? "" : l.fit_score >= 8 ? "hi" : l.fit_score >= 5 ? "mid" : "lo";
   const status = l.status === "apply" ? "apply on site" : l.status !== "active" ? l.status : (l.email_status || "no email yet");
@@ -1052,6 +1067,7 @@ function card(l) {
       ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
     </div>
     ${l.fit_reason ? `<p class="reason">${esc(l.fit_reason)}</p>` : ""}
+    ${skillLine(l.skills)}
     ${l.red_flags.length ? `<div class="warns">${l.red_flags.map((f) => `<span class="warn">${esc(f)}</span>`).join("")}</div>` : ""}
     ${l.post_text ? `<details class="post"><summary>Read the post</summary><pre>${esc(l.post_text)}</pre></details>` : ""}
     ${email}${restore}

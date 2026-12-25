@@ -322,6 +322,7 @@ def test_api_paste_and_list():
     with TestClient(app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000)) as http:
         assert http.post("/api/leads/paste", json={"text": POST}).json()["added"][0]["company"] == "Acme Labs"
         lead = http.get("/api/leads?view=review").json()[0]
+        assert "Node.js" in lead["skills"]["have"] + lead["skills"]["missing"]  # the post asks for Node.js
         assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
         state = http.get("/api/state").json()
         assert state["counts"]["review"] == 1 and state["dry_run"] is True

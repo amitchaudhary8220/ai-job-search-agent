@@ -492,6 +492,14 @@ def list_leads(view: str = "review") -> list[dict]:
         leads.sort(key=lambda l: (-(l["fit_score"] or 0), -l["id"]))
     elif view == "sent":
         leads.sort(key=lambda l: l["email_sent_at"] or "", reverse=True)
+    if leads:  # which of the skills a post asks for are in profile.md: worked out here, no Claude
+        from .llm import profile_text
+        mine = profile_text().lower()
+        rxs = [(label, re.compile(pattern)) for label, pattern in TREND_SKILLS]
+        for l in leads:
+            text = f"{l['role'] or ''} {l['post_text'] or ''}".lower()
+            asked = [(label, bool(rx.search(mine))) for label, rx in rxs if rx.search(text)]
+            l["skills"] = {"have": [a for a, ok in asked if ok], "missing": [a for a, ok in asked if not ok]}
     return leads
 
 
