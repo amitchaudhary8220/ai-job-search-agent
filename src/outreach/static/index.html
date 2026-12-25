@@ -170,6 +170,26 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .tk-run i{font-style:normal;color:#4ade80}
 @media(max-width:980px){.hero{grid-template-columns:1fr}.hero-text{padding:36px 28px 0}.hero-art{min-height:300px}}
 
+/* explore */
+.chips2{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.chips2 button{min-height:32px;border-radius:99px;padding:0 14px;font-size:13px}
+.chips2 button.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.firm .kind{font-size:12px;color:var(--muted)}
+.firm .feed{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--good-soft);color:var(--good);white-space:nowrap}
+.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 28px;margin:0;padding:0;list-style:none;font-size:14px}
+.bars li{display:grid;grid-template-columns:110px minmax(0,1fr) 44px;align-items:center;gap:10px}
+.bars .track2{height:7px;border-radius:99px;background:var(--panel);overflow:hidden}
+.bars .track2 i{display:block;height:100%;border-radius:99px;background:var(--grad)}
+.bars .gap .track2 i{background:var(--muted);opacity:.45}
+.bars em{font-style:normal;color:var(--muted);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.bars .ok{color:var(--good);margin-left:4px}
+.explore-sec{margin-top:30px}
+.explore-sec > h2{font-size:17px;font-weight:650;margin:0 0 4px;letter-spacing:-.01em}
+.explore-sec > p{margin:0 0 14px;color:var(--muted);font-size:14px}
+.toplist{display:flex;flex-wrap:wrap;gap:8px}
+.toplist span{padding:6px 12px;border:1px solid var(--rule);border-radius:99px;font-size:14px}
+.toplist em{font-style:normal;color:var(--muted);margin-left:6px}
+
 /* job cards */
 .cards{display:grid;gap:16px;align-items:start}
 @media(min-width:1380px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -255,6 +275,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
     <span class="group">Sources</span>
     <a href="/find" data-nav="find">Find jobs</a>
     <a href="/sites" data-nav="sites">Hiring sites</a>
+    <a href="/explore" data-nav="explore">Explore</a>
     <span class="group">App</span>
     <a href="/settings" data-nav="settings">Settings</a>
   </nav>
@@ -289,7 +310,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
         <div class="hero-chips" id="heroChips"></div>
       </div>
       <div class="hero-art">
-        <canvas id="globe" role="img" aria-label="A turning Earth with your applications flying out of Noida. Drag to spin it."></canvas>
+        <canvas id="globe" role="img" aria-label="A turning Earth with your applications flying out of Noida. Drag to spin it; click the satellite to explore tech firms."></canvas>
         <svg class="astro" viewBox="0 0 80 84" aria-hidden="true">
           <defs><linearGradient id="visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#312e81"/></linearGradient></defs>
           <rect x="17" y="30" width="34" height="28" rx="9" fill="#aab6d8"/>
@@ -335,6 +356,17 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
     </div>
   </section>
 
+  <section id="explore" hidden>
+    <div class="explore-sec" style="margin-top:0">
+      <h2>Top tech firms hiring in India</h2>
+      <p>Main India offices from general knowledge; each careers page has the current openings. "In your feed" counts jobs from that firm the app has collected.</p>
+      <div class="chips2" id="firmKinds"></div>
+      <div class="sites" id="firms"></div>
+    </div>
+    <div class="explore-sec"><h2>Skills in your job posts</h2><p id="skillsNote"></p><ul class="bars" id="skills"></ul></div>
+    <div class="explore-sec"><h2>Who posts most in your feed</h2><p>The companies with the most jobs among the ones the app collected.</p><div class="toplist" id="topCompanies"></div></div>
+  </section>
+
   <section id="settings" hidden>
     <div class="two">
       <div class="panel"><h2>How it runs</h2><dl class="kv" id="kv"></dl></div>
@@ -371,6 +403,7 @@ const PAGES = {
   skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
   all: ["All jobs", "Every job the app has seen."],
   find: ["Find jobs", (s) => `Claude reads ${readers(s)} in its own Brave tab. That uses your Claude plan, so it reads ${s.collect_min_gap_hours ? `at most once every ${s.collect_min_gap_hours} hours` : "on every click"}. The job boards are read without Claude: only new jobs use tokens. Both run on their own at ${s.schedule.night || "night"}.`],
+  explore: ["Explore", "For fun and for planning: big tech and Indian product firms, the skills your job posts ask for, and who posts most."],
   sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
 };
@@ -434,6 +467,7 @@ function showPage(s) {
   $("overview").hidden = page !== "";
   $("find").hidden = page !== "find";
   $("settings").hidden = page !== "settings";
+  $("explore").hidden = page !== "explore";
   $("list").hidden = !LIST_PAGES.includes(page);
 }
 
@@ -488,7 +522,7 @@ const CITY = {bengaluru: [77.59, 12.97], bangalore: [77.59, 12.97], hyderabad: [
 const space = (() => {
   const D = Math.PI / 180, TILT = 20 * D, SWAY = 30 * D, PERIOD = 50000;  // sways 30 degrees each way around India, every 50 s
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let dots = null, arcs = [], key = "", raf = 0, base = -64 * D, rot = base, clock = 0, drag = null, last = 0, W = 0, H = 0, wired = false;
+  let satAt = null, satHover = false, dots = null, arcs = [], key = "", raf = 0, base = -64 * D, rot = base, clock = 0, drag = null, last = 0, W = 0, H = 0, wired = false;
   const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const yi = p[i + 1], yj = p[j + 1]; if ((yi > y) !== (yj > y) && x < (p[j] - p[i]) * (y - yi) / (yj - yi) + p[i]) c = !c; } return c; };
   const isLand = (lon, lat) => lat < -70 || (LAND.some((p) => inPoly(lon, lat, p)) && !WATER.some((p) => inPoly(lon, lat, p)));
   const unit = ([lon, lat]) => [Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D), Math.cos(lat * D) * Math.cos(lon * D)];
@@ -607,9 +641,12 @@ const space = (() => {
 
     // the near half of the ring, and a satellite on it
     g.lineWidth = 1; g.strokeStyle = "rgba(165,180,252,.3)"; ringPart(true);
-    const sat = ang(now * 0.00022);
+    const sat = ang(now * 0.00016);
     const hidden = sat[2] < 0 && (sat[0] - cx) ** 2 + (sat[1] - cy) ** 2 < R * R;
-    if (!hidden) {
+    satAt = hidden ? null : sat;
+    if (!hidden) {  // click it: Explore
+      g.font = `${satHover ? 600 : 500} 11px Inter, system-ui, sans-serif`; g.fillStyle = satHover ? "#fff" : "rgba(191,219,254,.75)";
+      g.fillText(satHover ? "Explore tech firms →" : "Explore", sat[0] + 12, sat[1] - 8);
       g.fillStyle = "#93c5fd"; g.fillRect(sat[0] - 9, sat[1] - 1.5, 6, 3); g.fillRect(sat[0] + 3, sat[1] - 1.5, 6, 3);
       g.fillStyle = "#fff"; g.shadowColor = "#fff"; g.shadowBlur = 8; g.fillRect(sat[0] - 2.5, sat[1] - 2.5, 5, 5); g.shadowBlur = 0;
       const ping = (now / 2400) % 1;  // scanning for new hiring posts
@@ -624,9 +661,11 @@ const space = (() => {
   }
   function wire() {  // drag the globe to spin it
     const c = $("globe");
-    c.addEventListener("pointerdown", (e) => { drag = {x: e.clientX, base}; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; });
+    const nearSat = (e) => { if (!satAt) return false; const r = c.getBoundingClientRect(); return Math.hypot(e.clientX - r.left - satAt[0], e.clientY - r.top - satAt[1]) < 18; };
+    c.addEventListener("pointerdown", (e) => { drag = {x: e.clientX, base, sat: nearSat(e)}; c.setPointerCapture(e.pointerId); if (!drag.sat) c.style.cursor = "grabbing"; });
+    c.addEventListener("pointerup", (e) => { if (drag && drag.sat && Math.abs(e.clientX - drag.x) < 5) { drag = null; go("explore"); } });
     c.addEventListener("pointermove", (e) => {
-      if (!drag) return;
+      if (!drag) { satHover = nearSat(e); c.style.cursor = satHover ? "pointer" : ""; return; }
       base = drag.base + (e.clientX - drag.x) * 0.008; rot = base + SWAY * Math.sin(clock / PERIOD * 2 * Math.PI);
       if (reduce) draw(performance.now());
     });
@@ -754,6 +793,27 @@ function renderFind(s) {
   $("sourcesLater").innerHTML = s.sources.later.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join("");
 }
 
+// ---- Explore: tech firms, the skills your posts ask for, who posts most ----
+let exploreData = null, firmKind = "All";
+async function renderExplore(force) {
+  if (!exploreData || force) exploreData = await api("/api/explore");
+  const d = exploreData, kinds = ["All", ...new Set(d.firms.map((x) => x.kind))];
+  $("firmKinds").innerHTML = kinds.map((k) => `<button class="${k === firmKind ? "on" : ""}" data-kind="${esc(k)}">${esc(k)}</button>`).join("");
+  $("firms").innerHTML = d.firms.filter((x) => firmKind === "All" || x.kind === firmKind).map((x) => `
+    <div class="site firm">
+      <div class="row"><b class="grow">${esc(x.name)}</b>${x.in_feed ? `<span class="feed">${plural(x.in_feed, "job", "jobs")} in your feed</span>` : ""}</div>
+      <span class="kind">${esc(x.kind)}</span>
+      <p class="how">India: ${esc(x.cities)}</p>
+      <div class="row"><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Careers ↗</a></div>
+    </div>`).join("");
+  const t = d.trends, max = Math.max(1, ...t.skills.map((x) => x.share));
+  $("skillsNote").textContent = `Share of the ${t.posts} job posts you collected that ask for each skill. Blue bars with ✓ are in your profile; grey ones are not yet.`;
+  $("skills").innerHTML = t.skills.map((x) => `<li class="${x.have ? "" : "gap"}"><span>${esc(x.skill)}${x.have ? '<span class="ok">✓</span>' : ""}</span>
+    <span class="track2"><i style="width:${(100 * x.share / max).toFixed(0)}%"></i></span><em>${x.share}%</em></li>`).join("");
+  $("topCompanies").innerHTML = d.top_companies.map((x) => `<span>${esc(x.name)}<em>${x.jobs}</em></span>`).join("") || '<span class="muted">No jobs collected yet.</span>';
+}
+$("firmKinds").addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (b) { firmKind = b.dataset.kind; renderExplore(false); } });
+
 // ---- Settings: how the app runs (from .env), and the resumes ----
 function renderSettings(s) {
   const sch = s.schedule;
@@ -807,6 +867,7 @@ async function refresh(force = false) {
   if (page === "") await renderOverview(s);
   else if (page === "find") renderFind(s);
   else if (page === "settings") { renderSettings(s); renderResumes(); }
+  else if (page === "explore") await renderExplore(force);
   else await loadLeads(force);
 }
 

@@ -328,6 +328,8 @@ def test_api_paste_and_list():
         for path in ("/", "/review", "/history", "/find", "/sites", "/settings"):  # each page has its own address
             assert http.get(path).status_code == 200 and "<title>" in http.get(path).text
         assert http.get("/nope").status_code == 404
+        ex = http.get("/api/explore").json()
+        assert http.get("/explore").status_code == 200 and len(ex["firms"]) > 10 and ex["top_companies"][0] == {"name": "Acme Labs", "jobs": 1}
         trend = http.get("/api/trends").json()  # Acme's post asks for Node.js
         assert trend["posts"] == 1 and {"skill": "Node.js", "share": 100} == {k: trend["skills"][0][k] for k in ("skill", "share")}
         assert http.post("/api/drafts/approve-all").json() == {"approved": 1}

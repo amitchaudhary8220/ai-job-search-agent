@@ -660,6 +660,41 @@ def trends(top: int = 14) -> dict:
     return {"posts": len(texts), "skills": skills[:top]}
 
 
+# Tech firms hiring engineers in India (cities from general knowledge; each careers page was checked to open).
+FIRMS = [
+    ("Google", "Big tech", "Bengaluru, Hyderabad, Gurugram, Pune, Mumbai", "https://www.google.com/about/careers/applications/"),
+    ("Microsoft", "Big tech", "Hyderabad, Bengaluru, Noida", "https://careers.microsoft.com/"),
+    ("Amazon", "Big tech", "Bengaluru, Hyderabad, Chennai, Pune", "https://www.amazon.jobs/"),
+    ("Adobe", "Big tech", "Noida, Bengaluru", "https://careers.adobe.com/"),
+    ("Salesforce", "Big tech", "Hyderabad, Bengaluru", "https://www.salesforce.com/company/careers/"),
+    ("Atlassian", "Big tech", "Bengaluru", "https://www.atlassian.com/company/careers"),
+    ("Nvidia", "Big tech", "Bengaluru, Pune, Hyderabad", "https://www.nvidia.com/en-us/about-nvidia/careers/"),
+    ("Flipkart", "Indian product", "Bengaluru", "https://www.flipkartcareers.com/"),
+    ("Razorpay", "Indian product", "Bengaluru", "https://razorpay.com/careers/"),
+    ("Zomato", "Indian product", "Gurugram", "https://www.eternal.com/careers/"),
+    ("Swiggy", "Indian product", "Bengaluru", "https://careers.swiggy.in/"),
+    ("PhonePe", "Indian product", "Bengaluru", "https://www.phonepe.com/careers/"),
+    ("Paytm", "Indian product", "Noida", "https://paytm.com/careers"),
+    ("CRED", "Indian product", "Bengaluru", "https://careers.cred.club/"),
+    ("Groww", "Indian product", "Bengaluru", "https://groww.in/careers"),
+    ("Zoho", "Indian product", "Chennai", "https://www.zoho.com/careers/"),
+    ("Freshworks", "Indian product", "Chennai, Bengaluru", "https://www.freshworks.com/company/careers/"),
+    ("Postman", "Indian product", "Bengaluru", "https://www.postman.com/company/careers/"),
+    ("Sarvam AI", "AI first", "Bengaluru", "https://www.sarvam.ai/careers"),
+]
+
+
+def explore() -> dict:
+    """The firms above with how many of their jobs are in your feed, who posts most, and every trending skill."""
+    with db.connect() as con:
+        names = [(r[0] or "").strip() for r in con.execute("SELECT company FROM leads")]
+    lower = [n.lower() for n in names]
+    firms = [{"name": n, "kind": k, "cities": c, "url": u, "in_feed": sum(1 for x in lower if x.startswith(n.lower()))}
+             for n, k, c, u in FIRMS]
+    top = Counter(n for n in names if n and n.lower() not in ("unknown", "confidential"))
+    return {"firms": firms, "top_companies": [{"name": n, "jobs": c} for n, c in top.most_common(8)], "trends": trends(top=40)}
+
+
 def state() -> dict:
     with db.connect() as con:
         leads = db.leads_with_latest_email(con)

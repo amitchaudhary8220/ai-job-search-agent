@@ -119,13 +119,18 @@ class ResumeEdit(BaseModel):
 # ---------- page + state ----------
 
 # The app's pages: one file, and the page shows the part its address names (/review, /history...).
-PAGES = {"review", "approved", "apply", "history", "skipped", "all", "find", "sites", "settings"}
+PAGES = {"review", "approved", "apply", "history", "skipped", "all", "find", "sites", "explore", "settings"}
 
 
 @app.get("/")
 def index():
     # no-cache: the browser checks for a newer page each time, so an update shows without a hard refresh
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/explore")
+def get_explore():
+    return pipeline.explore()
 
 
 @app.get("/api/trends")
