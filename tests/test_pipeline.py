@@ -871,3 +871,10 @@ def test_hiring_sites_show_logins_and_take_a_correction():
     assert cut["logged_in"] is True and cut["note"] == "set by you"
     with pytest.raises(ValueError):
         pipeline.set_site_login("myspace", True)
+
+
+def test_thread_mail_has_a_short_signature():
+    lead = {"hr_name": "Priya Sharma", "role": "Backend Engineer", "company": "Acme Labs"}
+    follow = llm.followup_body(lead, "2026-12-20T10:00:00")
+    assert follow.endswith("Best regards,\nTest Person") and "+91" not in follow  # they have it from the first email
+    assert llm.signature().endswith("+91 00000 00000")                          # first emails keep it

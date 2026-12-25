@@ -345,9 +345,11 @@ def subject_for(lead: dict) -> str:
     return f"Application: {role[:60]} | {settings.sender_name}{tagline}"[:150]
 
 
-def signature() -> str:
-    # Same layout as your own emails: "Best regards," + name, then phone and LinkedIn on their own lines.
-    parts = ["Best regards,\n" + settings.sender_name] + [x for x in (settings.sender_phone, settings.sender_linkedin) if x]
+def signature(short: bool = False) -> str:
+    """Same layout as your own emails: "Best regards," + name, then phone and LinkedIn on their own lines.
+    short: only "Best regards," + name, for mail in a thread they already have (follow-ups, answers to their reply)."""
+    parts = ["Best regards,\n" + settings.sender_name] + ([] if short else
+                                                          [x for x in (settings.sender_phone, settings.sender_linkedin) if x])
     return "\n\n".join(parts)
 
 
@@ -409,7 +411,7 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
             f" at {lead.get('company') or 'your company'}. I'm still keen on it, and my resume is attached again."
             f"\n\nIn short: 3+ years of backend engineering (Node.js, TypeScript, MongoDB) and hands-on GenAI work:"
             f" LLM agents with tool calling, and RAG."
-            f"\n\nWould a quick call this week work?\n\n{signature()}")
+            f"\n\nWould a quick call this week work?\n\n{signature(short=True)}")
 
 
 # ---------- job 4: answer an HR's reply ----------
@@ -447,4 +449,4 @@ def draft_reply(lead: dict, reply: dict) -> str:
         "", "Their message:", reply.get("body") or "(empty)",
     ])
     body = ask_json(REPLY_SYSTEM.format(profile=profile_text()), user, EmailBody, temperature=0.3).body
-    return f"{strip_signoff(body)}\n\n{signature()}"
+    return f"{strip_signoff(body)}\n\n{signature(short=True)}"
