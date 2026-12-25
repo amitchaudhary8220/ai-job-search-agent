@@ -167,7 +167,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
   <nav class="figs" id="figs" aria-label="Summary"></nav>
   <div class="tools">
     <select id="range" aria-label="Collect range"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
-    <button id="btnCollect" class="primary" title="Claude reads LinkedIn, then X, in its own Brave tab, read-only">Collect posts</button>
+    <button id="btnCollect" class="primary" title="Claude reads LinkedIn in its own Brave tab, read-only. Skipped if it was read in the last COLLECT_MIN_GAP_HOURS">Collect posts</button>
     <button id="btnBoards" title="YC, Wellfound and Hacker News: India or remote jobs for your roles">Job boards</button>
     <button id="btnDraft">Write emails</button>
     <button id="btnSend" class="good">Send approved</button>
@@ -619,10 +619,19 @@ $("btnPaste").onclick = (e) => run(e.target, "Claude is reading it...", async ()
   else say(`Not added: ${r.rejected[0]?.reason}`, true);
 });
 
-$("btnCollect").onclick = (e) => run(e.target, "Starting...", async () => {
-  await post(`/api/collect?range=${$("range").value}`);
-  say("Claude is reading LinkedIn, then X, in its own Brave tab.");
-});
+$("btnCollect").onclick = async (e) => {
+  const btn = e.target, force = btn.dataset.force === "1";
+  let skipped = "";
+  await run(btn, "Starting...", async () => {
+    const r = await post(`/api/collect?range=${$("range").value}${force ? "&force=true" : ""}`);
+    if (r.skipped) { skipped = r.message; return; }
+    say("Claude is reading the posts in its own Brave tab.");
+  });
+  if (skipped) {  // read recently: one more click spends the tokens anyway
+    say(skipped + " Click Read anyway to read now.", false, 12000);
+    btn.dataset.force = "1"; btn.textContent = "Read anyway";
+  } else { delete btn.dataset.force; btn.textContent = "Collect posts"; }
+};
 
 $("btnBoards").onclick = (e) => run(e.target, "Starting...", async () => {
   await post("/api/boards/collect");

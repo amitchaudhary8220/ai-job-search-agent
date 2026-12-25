@@ -70,6 +70,9 @@ class Settings:
     # The sites Claude reads in your Brave with your logins, in this order (collector.py): linkedin, x
     # (reddit is written too, but the Claude browser extension is not allowed on reddit.com, so it is off)
     browser_sites: str = field(default_factory=lambda: _env("BROWSER_SITES", "linkedin"))
+    # A site read with Claude in the last N hours is not read again (it would only spend tokens on posts
+    # already seen). 0 turns this off. "Read anyway" on the page, or --force, skips the check.
+    collect_min_gap_hours: int = field(default_factory=lambda: _int("COLLECT_MIN_GAP_HOURS", 12))
     # The scheduled night job only runs inside this window (your Claude plan is idle then).
     # A run that fails (Brave closed, network) is retried every NIGHT_RETRY_MINUTES while still inside it.
     night_window: str = field(default_factory=lambda: _env("NIGHT_WINDOW", "00:00-05:00"))

@@ -51,7 +51,8 @@ def isolated(tmp_path, monkeypatch):
                   auto_approve_min_fit=0, gmail_address="me@example.com", gmail_app_password="x",
                   sender_name="Test Person", sender_phone="+91 00000 00000", sender_linkedin="",
                   mongodb_uri="",  # never reach the real Atlas from a test
-                  boards="")       # ...or the real job boards (YC, Wellfound, Hacker News)
+                  boards="",       # ...or the real job boards (YC, Wellfound, Hacker News)
+                  collect_min_gap_hours=0)  # tests collect back to back: the token-saving gap is tested on its own
     for key, value in values.items():
         monkeypatch.setattr(settings, key, value)
     monkeypatch.setattr(llm, "analyze_post", fake_analyze)
@@ -355,13 +356,13 @@ def test_night_skips_outside_window_and_retries_inside(monkeypatch):
     monkeypatch.setattr(settings, "night_window", "00:00-23:59")
     calls, naps = [], []
     results = iter([{"message": "claude CLI failed (exit 1): Brave is not open"}, {"found": 0, "added": 0}])
-    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or next(results))
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None, force=False: calls.append(r) or next(results))
     monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=naps.append))
     monkeypatch.setattr(settings, "night_retry_minutes", 0)
     out = collector.night()
     assert len(calls) == 2 and len(naps) == 1                        # failed once, retried, succeeded
     assert out["csv"].endswith("leads.csv")
-    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or {"message": "LinkedIn stopped the run: captcha"})
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None, force=False: calls.append(r) or {"message": "LinkedIn stopped the run: captcha"})
     collector.night(force=True)
     assert len(calls) == 3                                           # a LinkedIn check is never retried
 
@@ -387,10 +388,10 @@ def test_claude_limit_waits_for_three_am_once(monkeypatch):
     monkeypatch.setattr(collector, "seconds_until", lambda hhmm, started, now=None: 7200)
     limit = {"message": "Claude stopped: You've hit your limit \u00b7 resets 3am"}
     results = iter([limit, {"found": 0, "added": 0}])
-    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or next(results))
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None, force=False: calls.append(r) or next(results))
     collector.night()
     assert len(calls) == 2 and naps == [7200]          # waited once for 03:00, then the retry worked
-    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or limit)
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None, force=False: calls.append(r) or limit)
     naps.clear()
     collector.night(force=True)
     assert len(calls) == 3 and naps == []              # a manual run never sits waiting for hours
@@ -407,7 +408,7 @@ def test_night_stops_when_the_mac_slept_past_the_window(monkeypatch):
     monkeypatch.setattr(collector, "last_collect", lambda: None)
     monkeypatch.setattr(collector, "time", __import__("types").SimpleNamespace(sleep=lambda s: None))
     calls = []
-    monkeypatch.setattr(collector, "collect", lambda r, sites=None: calls.append(r) or {"message": "Claude stopped: ENOTFOUND"})
+    monkeypatch.setattr(collector, "collect", lambda r, sites=None, force=False: calls.append(r) or {"message": "Claude stopped: ENOTFOUND"})
     collector.night()
     assert len(calls) == 1                             # no LinkedIn run at 07:56
     assert "night window" in collector.last_collect_summary()["text"]
@@ -739,3 +740,25 @@ def test_scoring_uses_the_cheap_model_and_every_call_sends_the_effort(monkeypatc
     flag = lambda cmd, name: cmd[cmd.index(name) + 1]
     assert flag(calls[0], "--model") == "haiku" and flag(calls[1], "--model") == "sonnet"
     assert all(flag(c, "--effort") == "medium" for c in calls)
+
+
+def test_a_site_read_recently_is_not_read_again(monkeypatch):
+    from datetime import datetime, timedelta
+    from outreach.app import app
+    monkeypatch.setattr(settings, "browser_sites", "linkedin")
+    monkeypatch.setattr(settings, "collect_min_gap_hours", 12)
+    reads = []
+    monkeypatch.setattr(collector, "_read_site", lambda site, r, m: (reads.append(site), ([], "log"))[1])
+    collector.collect("24h")
+    assert reads == ["linkedin"]
+    out = collector.collect("24h")                                   # 1 minute later: no Claude run
+    assert reads == ["linkedin"] and out["skipped"] and "skipped to save Claude tokens" in out["message"]
+    with TestClient(app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000)) as http:
+        r = http.post("/api/collect").json()
+        assert r["skipped"] and "next read after" in r["message"]          # the page offers "Read anyway"
+    collector.collect("24h", force=True)                              # "Read anyway"
+    assert reads == ["linkedin", "linkedin"]
+    old = (datetime.now() - timedelta(hours=13)).isoformat(timespec="seconds")
+    collector._reads_file().write_text(json.dumps({"linkedin": old}))
+    collector.collect("24h")                                           # past the gap: read again
+    assert reads == ["linkedin", "linkedin", "linkedin"]

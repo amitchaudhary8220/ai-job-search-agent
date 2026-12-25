@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--range", default="auto", choices=["auto", *collector.RANGES])
     sub.choices["night"].add_argument("--force", action="store_true", help="run even outside the night window")
+    sub.choices["collect"].add_argument("--force", action="store_true",
+                                        help="read even if the site was read within COLLECT_MIN_GAP_HOURS")
     sub.choices["collect"].add_argument("--sites", default="", help="comma-separated, default BROWSER_SITES: linkedin,x,reddit")
     for name in ("draft", "followups", "send", "sync", "status", "boards"):
         sub.add_parser(name)
@@ -50,7 +52,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{len(leads)} posts: {len(result['added'])} added, {len(result['duplicates'])} duplicates, "
               f"{len(result['rejected'])} rejected")
     elif args.cmd == "collect":
-        result = collector.collect(args.range, sites=[x.strip() for x in args.sites.split(",") if x.strip()] or None)
+        result = collector.collect(args.range, sites=[x.strip() for x in args.sites.split(",") if x.strip()] or None,
+                                   force=args.force)
     elif args.cmd == "night":
         result = collector.night(args.range, force=args.force)
     elif args.cmd == "export":

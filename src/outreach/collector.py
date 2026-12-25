@@ -73,6 +73,44 @@ def _summary_file():
     return settings.db_path.parent / "last_collect.json"
 
 
+def _reads_file():
+    return settings.db_path.parent / "last_read.json"
+
+
+def last_reads() -> dict[str, datetime]:
+    """When each site was last read with Claude successfully."""
+    try:
+        return {k: datetime.fromisoformat(v) for k, v in json.loads(_reads_file().read_text()).items()}
+    except (OSError, ValueError):
+        last = last_collect()  # before this file existed, a good collect always included LinkedIn
+        return {"linkedin": last} if last else {}
+
+
+def _mark_read(site: str) -> None:
+    reads = {k: v.isoformat(timespec="seconds") for k, v in last_reads().items()}
+    reads[site] = db.now()
+    _reads_file().parent.mkdir(parents=True, exist_ok=True)
+    _reads_file().write_text(json.dumps(reads))
+
+
+def fresh_sites(sites: list[str], now: datetime | None = None) -> dict[str, datetime]:
+    """The sites read within COLLECT_MIN_GAP_HOURS: reading them again would only spend tokens."""
+    if not settings.collect_min_gap_hours:
+        return {}
+    now = now or datetime.now()
+    gap = timedelta(hours=settings.collect_min_gap_hours)
+    return {s: t for s, t in last_reads().items() if s in sites and now - t < gap}
+
+
+def skip_text(site: str, read_at: datetime, now: datetime | None = None) -> str:
+    now = now or datetime.now()
+    hours = (now - read_at).total_seconds() / 3600
+    nxt = read_at + timedelta(hours=settings.collect_min_gap_hours)
+    day = "" if nxt.date() == now.date() else " tomorrow"
+    return (f"{SITES[site]['label']}: read {hours:.1f} hours ago (at {read_at:%H:%M}), skipped to save Claude tokens; "
+            f"next read after {nxt:%H:%M}{day}")
+
+
 def save_summary(ok: bool, text: str, sites: dict | None = None) -> None:
     """What the last collect did, for the page: survives refreshes, restarts and the night job's own process."""
     _summary_file().parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +201,7 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
     for attempt in range(1, settings.night_attempts + 1):
         if attempt > 1 and _window_ended(started, force):
             break
-        result = collect(range_key, sites=todo)
+        result = collect(range_key, sites=todo, force=force)
         attempts.append(result)
         error = result.get("message") or ""
         if "already collecting" in error:
@@ -201,8 +239,8 @@ def night(range_key: str = "auto", force: bool = False) -> dict:
 
 def auto_range() -> str:
     """24h if the last good collect was within ~30 hours, else a week (first run, or the Mac missed nights)."""
-    last = last_collect()
-    return "24h" if last and datetime.now() - last < timedelta(hours=30) else "week"
+    last = last_collect()  # 26h, not more: a night skipped by the gap must not leave hours unread
+    return "24h" if last and datetime.now() - last < timedelta(hours=26) else "week"
 
 
 def search_urls(range_key: str, site: str = "linkedin") -> list[str]:
@@ -257,7 +295,7 @@ def _read_site(site: str, range_key: str, max_posts: int) -> tuple[list[dict], s
 
 
 def collect(range_key: str = "auto", max_posts: int | None = None, draft: bool = True,
-            sites: list[str] | None = None) -> dict:
+            sites: list[str] | None = None, force: bool = False) -> dict:
     """Read each site in turn (LinkedIn, X, Reddit by default), add what they found, then write the emails.
     A site that fails does not stop the others; "retry" lists the ones worth trying again."""
     if range_key == "auto":
@@ -267,16 +305,25 @@ def collect(range_key: str = "auto", max_posts: int | None = None, draft: bool =
     if COLLECT_STATE["running"]:
         return {"message": "already collecting"}
     sites = [x for x in (sites or browser_sites()) if x in SITES]
+    fresh = {} if force else fresh_sites(sites)
+    if sites and len(fresh) == len(sites):  # everything was read recently: no Claude run at all
+        return {"skipped": True, "message": "; ".join(skip_text(s, t) for s, t in fresh.items()) + ".",
+                "sites": {s: {"ok": True, "skipped": True, "text": skip_text(s, t)} for s, t in fresh.items()},
+                "retry": [], "found": 0, "added": 0}
     max_posts = max_posts or settings.collect_max_posts
     COLLECT_STATE.update(running=True, started=db.now(), site="", last=f"Claude is reading {', '.join(SITES[x]['label'] for x in sites)} ({range_key})...")
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     result = {"range": range_key, "found": 0, "added": 0, "duplicates": 0, "rejected": [], "sites": {}, "retry": []}
     try:
+        for site, read_at in fresh.items():
+            result["sites"][site] = {"ok": True, "skipped": True, "text": skip_text(site, read_at)}
+        sites = [s for s in sites if s not in fresh]
         for i, site in enumerate(sites):
             label = SITES[site]["label"]
             COLLECT_STATE["site"] = label
             try:
                 leads, log = _read_site(site, range_key, max_posts)
+                _mark_read(site)
                 report = pipeline.add_leads(leads, site)
                 r = {"ok": True, "found": len(leads), "added": len(report["added"]), "duplicates": len(report["duplicates"]), "log": log}
                 r["text"] = (f"{label}: {r['found']} posts with an email, {r['added']} new, {r['duplicates']} already known"
@@ -296,7 +343,7 @@ def collect(range_key: str = "auto", max_posts: int | None = None, draft: bool =
                         result["retry"].append(later)
                     break
             result["sites"][site] = r
-        good = [x for x in result["sites"].values() if x["ok"]]
+        good = [x for x in result["sites"].values() if x["ok"] and not x.get("skipped")]
         if good:
             _last_file().write_text(db.now())
         else:

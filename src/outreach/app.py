@@ -161,13 +161,17 @@ def paste_post(body: PasteIn):
 
 
 @app.post("/api/collect")
-def collect(background: BackgroundTasks, range: str = "auto"):
+def collect(background: BackgroundTasks, range: str = "auto", force: bool = False):
     """Claude reads LinkedIn in your browser (takes a few minutes), then the emails get written."""
     if range != "auto" and range not in collector.RANGES:
         raise HTTPException(400, f"range must be one of {list(collector.RANGES)}")
     if collector.COLLECT_STATE["running"]:
         raise HTTPException(400, "already collecting")
-    background.add_task(collector.collect, range)
+    sites = collector.browser_sites()
+    fresh = {} if force else collector.fresh_sites(sites)
+    if sites and len(fresh) == len(sites):  # read recently: no Claude run, the page offers "Read anyway"
+        return {"skipped": True, "message": "; ".join(collector.skip_text(s, t) for s, t in fresh.items()) + "."}
+    background.add_task(collector.collect, range, force=force)
     return {"started": True}
 
 
