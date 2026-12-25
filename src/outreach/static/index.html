@@ -358,8 +358,8 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 
   <section id="explore" hidden>
     <div class="explore-sec" style="margin-top:0">
-      <h2>Top tech firms hiring in India</h2>
-      <p>Main India offices from general knowledge; each careers page has the current openings. "In your feed" counts jobs from that firm the app has collected.</p>
+      <h2>Top tech and AI firms</h2>
+      <p>Where they are, from general knowledge; each careers page has the current openings, including remote ones. "In your feed" counts jobs from that firm the app has collected.</p>
       <div class="chips2" id="firmKinds"></div>
       <div class="sites" id="firms"></div>
     </div>
@@ -403,7 +403,7 @@ const PAGES = {
   skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
   all: ["All jobs", "Every job the app has seen."],
   find: ["Find jobs", (s) => `Claude reads ${readers(s)} in its own Brave tab. That uses your Claude plan, so it reads ${s.collect_min_gap_hours ? `at most once every ${s.collect_min_gap_hours} hours` : "on every click"}. The job boards are read without Claude: only new jobs use tokens. Both run on their own at ${s.schedule.night || "night"}.`],
-  explore: ["Explore", "For fun and for planning: big tech and Indian product firms, the skills your job posts ask for, and who posts most."],
+  explore: ["Explore", "For fun and for planning: big tech, AI labs and Indian product firms, the skills your job posts ask for, and who posts most."],
   sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
 };
@@ -803,7 +803,7 @@ async function renderExplore(force) {
     <div class="site firm">
       <div class="row"><b class="grow">${esc(x.name)}</b>${x.in_feed ? `<span class="feed">${plural(x.in_feed, "job", "jobs")} in your feed</span>` : ""}</div>
       <span class="kind">${esc(x.kind)}</span>
-      <p class="how">India: ${esc(x.cities)}</p>
+      <p class="how">${esc(x.cities)}</p>
       <div class="row"><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Careers ↗</a></div>
     </div>`).join("");
   const t = d.trends, max = Math.max(1, ...t.skills.map((x) => x.share));
