@@ -173,6 +173,7 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 /* explore */
 .chips2{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
 .chips2 button{min-height:32px;border-radius:99px;padding:0 14px;font-size:13px}
+.chips2 .sep{width:1px;background:var(--rule);margin:0 4px}
 .chips2 button.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 .firm .kind{font-size:12px;color:var(--muted)}
 .firm .feed{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--good-soft);color:var(--good);white-space:nowrap}
@@ -187,6 +188,11 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .explore-sec > h2{font-size:17px;font-weight:650;margin:0 0 4px;letter-spacing:-.01em}
 .explore-sec > p{margin:0 0 14px;color:var(--muted);font-size:14px}
 .toplist{display:flex;flex-wrap:wrap;gap:8px}
+.facts{list-style:none;margin:0;padding:0;display:grid;gap:12px;font-size:14px}
+.facts li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;align-items:baseline}
+.facts b{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--accent);font-variant-numeric:tabular-nums}
+.facts small{color:var(--muted)}
+.firm .pay{font-size:12px;color:var(--muted)}.firm .pay a{margin-left:6px}
 .toplist span{padding:6px 12px;border:1px solid var(--rule);border-radius:99px;font-size:14px}
 .toplist em{font-style:normal;color:var(--muted);margin-left:6px}
 
@@ -358,9 +364,35 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 
   <section id="explore" hidden>
     <div class="explore-sec" style="margin-top:0">
+      <h2>The market right now</h2>
+      <p>From published 2026 reports and salary sites. Treat the numbers as direction, not exact: the sources use different methods and often disagree.</p>
+      <div class="three">
+        <div class="panel"><h2>Trending skills</h2><ul class="facts">
+          <li><b>#1</b><span>Agentic AI was the most-named AI skill in India's GCC job ads in 2026, ahead of GenAI and LLMs. <small><a href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM</a></small></span></li>
+          <li><b>+260%</b><span>Demand for agentic AI engineers in India, year on year. <small>CIEL HR, via <a href="https://dinesh.ai.in/blog/260-percent-agentic-ai-demand-india-workforce-transition-2026" target="_blank" rel="noopener">this summary</a></small></span></li>
+          <li><b>+86%</b><span>LLM engineer demand; MLOps engineers +82%. <small>CIEL HR</small></span></li>
+          <li><b>+58%</b><span>Projected rise in demand for GenAI and LLM skills in 2026. <small>foundit, via <a href="https://www.wisemonk.io/blogs/ai-skills-global-companies-hiring-indians-for" target="_blank" rel="noopener">Wisemonk</a></small></span></li>
+          <li><b>Basics</b><span>Solid backend skills are still the most asked for, with AI work on top. <small><a href="https://analyticsindiamag.com/ai-features/ai-skills-gcc-job-ads-asked-for-in-2026" target="_blank" rel="noopener">AIM</a></small></span></li>
+        </ul></div>
+        <div class="panel"><h2>Highest-paid skills</h2><ul class="facts">
+          <li><b>+25–40%</b><span>LLM / GenAI systems: pay above the role's median. <small><a href="https://www.ownyourcareer.in/salary/rankings/highest-paying-skills" target="_blank" rel="noopener">OwnYourCareer</a></small></span></li>
+          <li><b>+20–35%</b><span>ML platform / MLOps. <small>same source</small></span></li>
+          <li><b>+15–30%</b><span>Kubernetes and SRE. <small>same source</small></span></li>
+          <li><b>₹28–45L</b><span>GenAI / MLOps engineers, against ₹18–32L for backend engineering. <small><a href="https://salaryscopeai.com/insights" target="_blank" rel="noopener">SalaryScope</a></small></span></li>
+        </ul></div>
+        <div class="panel"><h2>Who pays</h2><ul class="facts">
+          <li><b>₹1.04 Cr</b><span>Airbnb: the highest average software engineer pay in India on Levels.fyi (all levels, Dec 2025). <small><a href="https://www.levels.fyi/t/software-engineer/locations/india" target="_blank" rel="noopener">Levels.fyi</a></small></span></li>
+          <li><b>₹22–24L</b><span>Software Engineer 2 across companies, on AmbitionBox data. <small><a href="https://100xfounder.com/software-engineer-salary-india/" target="_blank" rel="noopener">compiled here</a></small></span></li>
+          <li><b>₹9.7L</b><span>The average software engineer in India, all companies and levels. <small><a href="https://www.masaischool.com/resources/software-engineer-salary-in-india" target="_blank" rel="noopener">AmbitionBox, via Masai</a></small></span></li>
+          <li><b>Per firm</b><span>Each card below links to that firm's pay on AmbitionBox, Glassdoor and Levels.fyi.</span></li>
+        </ul></div>
+      </div>
+    </div>
+    <div class="explore-sec">
       <h2>Top tech and AI firms</h2>
-      <p>Where they are, from general knowledge; each careers page has the current openings, including remote ones. "In your feed" counts jobs from that firm the app has collected.</p>
-      <div class="chips2" id="firmKinds"></div>
+      <p>Where they are, and the kind of company (my labels), from general knowledge; each careers page has the current openings. <span id="firmCount"></span> "In your feed" counts jobs from that firm the app has collected.</p>
+      <div class="row" style="align-items:flex-start;margin-bottom:16px"><div class="chips2 grow" id="firmKinds" style="margin:0"></div>
+        <select id="firmSector" aria-label="Sector" style="width:auto;font-size:14px;min-height:34px;padding:0 10px"></select></div>
       <div class="sites" id="firms"></div>
     </div>
     <div class="explore-sec"><h2>Skills in your job posts</h2><p id="skillsNote"></p><ul class="bars" id="skills"></ul></div>
@@ -403,7 +435,7 @@ const PAGES = {
   skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
   all: ["All jobs", "Every job the app has seen."],
   find: ["Find jobs", (s) => `Claude reads ${readers(s)} in its own Brave tab. That uses your Claude plan, so it reads ${s.collect_min_gap_hours ? `at most once every ${s.collect_min_gap_hours} hours` : "on every click"}. The job boards are read without Claude: only new jobs use tokens. Both run on their own at ${s.schedule.night || "night"}.`],
-  explore: ["Explore", "For fun and for planning: big tech, AI labs and Indian product firms, the skills your job posts ask for, and who posts most."],
+  explore: ["Explore", "For fun and for planning: what the market wants and pays, big tech, AI labs and Indian product firms, the skills your job posts ask for, and who posts most."],
   sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
 };
@@ -794,17 +826,25 @@ function renderFind(s) {
 }
 
 // ---- Explore: tech firms, the skills your posts ask for, who posts most ----
-let exploreData = null, firmKind = "All";
+let exploreData = null, firmKind = "All", firmSector = "";
 async function renderExplore(force) {
   if (!exploreData || force) exploreData = await api("/api/explore");
-  const d = exploreData, kinds = ["All", ...new Set(d.firms.map((x) => x.kind))];
-  $("firmKinds").innerHTML = kinds.map((k) => `<button class="${k === firmKind ? "on" : ""}" data-kind="${esc(k)}">${esc(k)}</button>`).join("");
-  $("firms").innerHTML = d.firms.filter((x) => firmKind === "All" || x.kind === firmKind).map((x) => `
+  const d = exploreData, kinds = ["All", ...new Set(d.firms.map((x) => x.kind))], tags = [...new Set(d.firms.flatMap((x) => x.tags))];
+  const chip = (k) => `<button class="${k === firmKind ? "on" : ""}" data-kind="${esc(k)}">${esc(k)}</button>`;
+  $("firmKinds").innerHTML = kinds.map(chip).join("") + '<span class="sep"></span>' + tags.map(chip).join("");
+  const sectors = [...new Set(d.firms.map((x) => x.sector))].sort();
+  $("firmSector").innerHTML = `<option value="">All sectors</option>` + sectors.map((x) => `<option ${x === firmSector ? "selected" : ""}>${esc(x)}</option>`).join("");
+  const shown = d.firms.filter((x) => (firmKind === "All" || x.kind === firmKind || x.tags.includes(firmKind)) && (!firmSector || x.sector === firmSector));
+  $("firmCount").textContent = `${shown.length} of ${d.firms.length}`;
+  $("firms").innerHTML = shown.length ? "" : '<p class="muted">No firm matches both filters.</p>';
+  $("firms").innerHTML += shown.map((x) => `
     <div class="site firm">
       <div class="row"><b class="grow">${esc(x.name)}</b>${x.in_feed ? `<span class="feed">${plural(x.in_feed, "job", "jobs")} in your feed</span>` : ""}</div>
-      <span class="kind">${esc(x.kind)}</span>
+      <span class="kind"><b style="font-weight:600;color:var(--ink)">${esc(x.sector)}</b> · ${esc(x.kind)} · ${esc(x.tags.join(", "))}</span>
       <p class="how">${esc(x.cities)}</p>
-      <div class="row"><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Careers ↗</a></div>
+      <div class="row"><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Careers ↗</a><span class="grow"></span>
+        <span class="pay">Pay:${[["ambitionbox.com", "AmbitionBox"], ["glassdoor.co.in", "Glassdoor"], ["levels.fyi", "Levels"]].map(([site, label]) =>
+          `<a href="https://www.google.com/search?q=${encodeURIComponent(`${x.name} software engineer salary India site:${site}`)}" target="_blank" rel="noopener">${label}</a>`).join("")}</span></div>
     </div>`).join("");
   const t = d.trends, max = Math.max(1, ...t.skills.map((x) => x.share));
   $("skillsNote").textContent = `Share of the ${t.posts} job posts you collected that ask for each skill. Blue bars with ✓ are in your profile; grey ones are not yet.`;
@@ -812,6 +852,7 @@ async function renderExplore(force) {
     <span class="track2"><i style="width:${(100 * x.share / max).toFixed(0)}%"></i></span><em>${x.share}%</em></li>`).join("");
   $("topCompanies").innerHTML = d.top_companies.map((x) => `<span>${esc(x.name)}<em>${x.jobs}</em></span>`).join("") || '<span class="muted">No jobs collected yet.</span>';
 }
+$("firmSector").addEventListener("change", (e) => { firmSector = e.target.value; renderExplore(false); });
 $("firmKinds").addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (b) { firmKind = b.dataset.kind; renderExplore(false); } });
 
 // ---- Settings: how the app runs (from .env), and the resumes ----

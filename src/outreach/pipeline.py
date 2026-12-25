@@ -698,12 +698,36 @@ FIRMS = [
 ]
 
 
+# My labels, from general knowledge: what kind of company each one is.
+PT, TD, PR, B2B, B2C, INN = "Pure tech", "Tech-driven", "Product", "B2B", "B2C", "Innovators"
+FIRM_TAGS = {
+    "Google": [PT, PR, B2B, B2C, INN], "Microsoft": [PT, PR, B2B, B2C, INN], "Amazon": [TD, B2B, B2C, INN], "Adobe": [PT, PR, B2B],
+    "Salesforce": [PT, PR, B2B], "Atlassian": [PT, PR, B2B], "Nvidia": [PT, PR, B2B, INN], "Meta": [PT, PR, B2C, INN],
+    "Apple": [PT, PR, B2C, INN], "OpenAI": [PT, PR, B2B, B2C, INN], "Anthropic": [PT, PR, B2B, INN], "Google DeepMind": [PT, INN],
+    "Mistral AI": [PT, PR, B2B, INN], "Cohere": [PT, PR, B2B], "Hugging Face": [PT, PR, B2B, INN], "Perplexity": [PT, PR, B2C],
+    "Scale AI": [PT, B2B], "Flipkart": [TD, B2C], "Razorpay": [PT, PR, B2B], "Zomato": [TD, B2C], "Swiggy": [TD, B2C],
+    "PhonePe": [TD, PR, B2C], "Paytm": [TD, B2C], "CRED": [TD, PR, B2C], "Groww": [TD, PR, B2C], "Zoho": [PT, PR, B2B],
+    "Freshworks": [PT, PR, B2B], "Postman": [PT, PR, B2B], "Sarvam AI": [PT, PR, B2B, INN], "Fractal": [PT, B2B],
+    "Yellow.ai": [PT, PR, B2B], "Uniphore": [PT, PR, B2B],
+}
+
+SECTORS = {
+    "Internet & cloud": ["Google", "Microsoft", "Amazon"], "Enterprise SaaS": ["Adobe", "Salesforce", "Zoho", "Freshworks"],
+    "Developer tools": ["Atlassian", "Postman"], "Semiconductors": ["Nvidia"], "Social & consumer apps": ["Meta"],
+    "Consumer hardware": ["Apple"], "AI models": ["OpenAI", "Anthropic", "Google DeepMind", "Mistral AI", "Cohere", "Sarvam AI"],
+    "AI tools & platforms": ["Hugging Face", "Scale AI", "Perplexity"], "Conversational AI": ["Yellow.ai", "Uniphore"],
+    "AI services": ["Fractal"], "E-commerce": ["Flipkart"], "Food & delivery": ["Zomato", "Swiggy"],
+    "Fintech": ["Razorpay", "PhonePe", "Paytm", "CRED", "Groww"],
+}
+SECTOR_OF = {name: sector for sector, names in SECTORS.items() for name in names}
+
+
 def explore() -> dict:
     """The firms above with how many of their jobs are in your feed, who posts most, and every trending skill."""
     with db.connect() as con:
         names = [(r[0] or "").strip() for r in con.execute("SELECT company FROM leads")]
     lower = [n.lower() for n in names]
-    firms = [{"name": n, "kind": k, "cities": c, "url": u, "in_feed": sum(1 for x in lower if x.startswith(n.lower()))}
+    firms = [{"name": n, "kind": k, "cities": c, "url": u, "tags": FIRM_TAGS.get(n, []), "sector": SECTOR_OF.get(n, "Other"), "in_feed": sum(1 for x in lower if x.startswith(n.lower()))}
              for n, k, c, u in FIRMS]
     top = Counter(n for n in names if n and n.lower() not in ("unknown", "confidential"))
     return {"firms": firms, "top_companies": [{"name": n, "jobs": c} for n, c in top.most_common(8)], "trends": trends(top=40)}

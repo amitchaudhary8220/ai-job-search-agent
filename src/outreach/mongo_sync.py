@@ -5,6 +5,7 @@ network is down. sync() upserts every lead, email and resume entry into Atlas, k
 so running it again only updates. Resume PDFs never leave the Mac: only their label and "use for" go up.
 
 Collections: leads, emails, resumes   (like the SQLite tables, with _id = the SQLite id)
+             site_logins            (Hiring sites: which platforms you are logged in to, _id = the site key)
 """
 
 from .config import settings
@@ -24,6 +25,8 @@ def sync() -> dict:
 
     with db.connect() as con:
         data = {name: [dict(r) for r in con.execute(sql)] for name, sql in TABLES.items()}
+    from .pipeline import _logins  # data/site_logins.json: the logins you confirmed on the Hiring sites page
+    data["site_logins"] = [{"id": key, **value} for key, value in _logins().items()]
     client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=15000, appname="job-outreach")
     try:
         target = client[settings.mongodb_db]

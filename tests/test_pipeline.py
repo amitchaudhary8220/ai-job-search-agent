@@ -329,7 +329,7 @@ def test_api_paste_and_list():
             assert http.get(path).status_code == 200 and "<title>" in http.get(path).text
         assert http.get("/nope").status_code == 404
         ex = http.get("/api/explore").json()
-        assert http.get("/explore").status_code == 200 and len(ex["firms"]) > 10 and ex["top_companies"][0] == {"name": "Acme Labs", "jobs": 1}
+        assert http.get("/explore").status_code == 200 and len(ex["firms"]) > 10 and all(f["tags"] and f["sector"] != "Other" for f in ex["firms"]) and ex["top_companies"][0] == {"name": "Acme Labs", "jobs": 1}
         trend = http.get("/api/trends").json()  # Acme's post asks for Node.js
         assert trend["posts"] == 1 and {"skill": "Node.js", "share": 100} == {k: trend["skills"][0][k] for k in ("skill", "share")}
         assert http.post("/api/drafts/approve-all").json() == {"approved": 1}
@@ -457,7 +457,7 @@ def test_mongo_sync_copies_rows_without_files(monkeypatch):
     monkeypatch.setattr(settings, "mongodb_uri", "mongodb+srv://test")
     pipeline.add_leads([{"post_text": POST}])
     out = mongo_sync.sync()
-    assert out["synced"] == {"leads": 1, "emails": 0, "resumes": 1}
+    assert out["synced"] == {"leads": 1, "emails": 0, "resumes": 1, "site_logins": 0}
     resume_doc = written["resumes"][0]._doc["$set"]
     assert "path" not in resume_doc and resume_doc["label"] == "Main"   # the PDF location never goes up
     assert written["leads"][0]._filter == {"_id": 1}
