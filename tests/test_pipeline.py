@@ -332,7 +332,11 @@ def test_searches_keep_cities_and_or_groups():
     urls = collector.search_urls("24h")
     assert 3 <= len(urls) <= 6  # each line is one more page read on the real account
     assert all("datePosted=%22past-24h%22" in u and "sortBy=%22date_posted%22" in u for u in urls)
-    assert "keywords=node.js%20resume%20%28noida%20OR%20gurgaon%20OR%20gurugram%20OR%20delhi%29" in urls[0]
+    assert "keywords=hiring%20node.js%20%28resume%20OR%20cv%29%20india" in urls[0]
+    from urllib.parse import unquote
+    for u in urls:  # tested by hand: no place word = US agencies; three OR groups = no results
+        q = unquote(u.split("keywords=")[1].split("&")[0])
+        assert "india" in q and q.count("(") <= 2
     prompt = collector.build_prompt("24h", 25)
     assert "25 posts" in prompt and "{{" not in prompt and "visa status" in prompt
 

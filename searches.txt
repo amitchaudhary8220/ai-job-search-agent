@@ -5,8 +5,11 @@
 # - "resume" / "cv" pulls the posts that say "share your resume at <email>".
 # - Two (... OR ...) groups in a line work; three groups with quoted phrases returned nothing at all.
 # Keep it to about 5 lines: each line is one more search page Claude reads on your account.
-node.js resume (noida OR gurgaon OR gurugram OR delhi)
-node.js cv (noida OR gurgaon OR gurugram OR delhi)
-backend resume (noida OR gurgaon OR gurugram OR delhi)
-(genai OR llm OR "generative ai") resume (noida OR gurgaon OR gurugram OR delhi)
-(node.js OR genai OR llm) resume remote india
+# 25 Dec: "hiring" added (27 of the first 28 useful posts said it; only 15 said "resume"). No city names: you are
+# open to every tier-1 IT city, so each line says "india" instead (that keeps out the US agencies). The city
+# list had made 24 of the first 28 posts NCR-only.
+hiring node.js (resume OR cv) india
+hiring backend (resume OR cv) india
+hiring (genai OR llm OR agentic) (resume OR cv) india
+hiring ("full stack" OR fullstack) node.js resume india
+hiring (node.js OR backend OR genai) resume remote india
