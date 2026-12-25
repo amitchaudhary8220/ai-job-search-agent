@@ -168,7 +168,7 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 </head>
 <body>
 <header class="top wrap">
-  <div><h1>Job outreach</h1><span class="sub">Hiring posts from LinkedIn, X, YC, Wellfound and Hacker News: emails sent from your Gmail, or notes you paste when you apply.</span></div>
+  <div><h1>Job outreach</h1><span class="sub">Hiring posts from LinkedIn, YC, Wellfound and Hacker News: emails sent from your Gmail, or notes you paste when you apply.</span></div>
   <div class="status"><span class="chips" id="chips"></span><button class="theme" id="theme" aria-label="Switch light or dark mode"></button></div>
 </header>
 
@@ -291,7 +291,7 @@ function renderHeader(s) {
 
   const sch = s.schedule;
   const steps = [
-    [sch.night || "off", sch.night ? "Claude reads LinkedIn and X (posts with an HR email), then YC, Wellfound and Hacker News, and writes an email, or a note to paste when you apply on the site." : "The night job is not installed: run scripts/schedule.sh install."],
+    [sch.night || "off", sch.night ? `Claude reads ${readers(s)} (posts with an HR email), then YC, Wellfound and Hacker News, and writes an email, or a note to paste when you apply on the site.` : "The night job is not installed: run scripts/schedule.sh install."],
     ...(sch.night ? [[sch.limit_retry, "Only if your Claude limit was used up at " + sch.night + ": it tries once more."]] : []),
     ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
     [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
@@ -333,7 +333,7 @@ function renderTools(s) {
   $("progress").hidden = !running;
   if (s.collect.running) {
     const mins = Math.max(0, Math.round((Date.now() - new Date(s.collect.started)) / 60000));
-    $("progressText").textContent = `Claude is reading ${s.collect.site || "the sites"} in its own Brave tab (LinkedIn, then X): started ${clock(s.collect.started)}, ${mins} min so far. Each site takes 3 to 6 minutes.`;
+    $("progressText").textContent = `Claude is reading ${s.collect.site || "the sites"} in its own Brave tab: started ${clock(s.collect.started)}, ${mins} min so far. Each site takes 3 to 6 minutes.`;
     $("track").className = "track busy"; $("track").firstElementChild.style.width = "";
   } else if (s.boards_running) {
     $("progressText").textContent = `Job boards: ${s.boards_step || "starting..."} Claude scores each new job and writes its email or note; a few minutes in all.`;
@@ -539,6 +539,10 @@ function renderHistory() {
     : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "<b>No email sent yet</b>Every email that goes out shows up here: who, which company and role, and what happened after."}</td></tr>`;
 }
 
+// The sites Claude reads in Brave at night (X is off unless BROWSER_SITES has it)
+const readers = (s) => (s.sources.used.filter((x) => ["linkedin", "x"].includes(x.key) && x.on)
+  .map((x) => x.key === "x" ? "X" : "LinkedIn").join(" and ")) || "LinkedIn";
+
 async function loadSites(force) {
   const sites = await api("/api/hiring-sites");
   const sig = "sites" + JSON.stringify(sites.map((x) => [x.key, x.logged_in]));
@@ -546,7 +550,11 @@ async function loadSites(force) {
   lastSig = sig;
   const status = (x) => x.logged_in === true ? '<span class="login yes">Logged in</span>'
     : x.logged_in === false ? '<span class="login no">Not logged in</span>' : '<span class="login">Not checked</span>';
-  $("list").innerHTML = `<p class="small muted" style="margin:0 0 12px">The ${sites.length} platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked <b>Automatic</b>; on the rest you apply yourself.</p>
+  const todo = sites.filter((x) => x.logged_in !== true);
+  const login = todo.length ? `<div class="bulk"><b>Log in to ${todo.length === 1 ? "this one" : `these ${todo.length}`} in Brave:</b>
+    ${todo.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${x.logged_in === null ? " (could not check it)" : ""}`).join(", ")}.
+    Then click <b>I've logged in</b> on its card.</div>` : "";
+  $("list").innerHTML = login + `<p class="small muted" style="margin:0 0 12px">The ${sites.length} platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked <b>Automatic</b>; on the rest you apply yourself.</p>
     <div class="sites">${sites.map((x) => `
     <div class="site">
       <div class="row"><span class="rank">${x.rank}</span><b class="grow">${esc(x.name)}</b>${status(x)}</div>
