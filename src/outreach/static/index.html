@@ -1110,18 +1110,31 @@ const EMPTY = {
   all: ["No jobs yet", `Collect some on ${link("find", "Find jobs", "")}, or add a post by hand there.`],
 };
 
+// Apply on site: show one site's jobs at a time (no server call, just the loaded list)
+let siteFilter = localStorage.getItem("applySite") || "all";
+function siteChips(leads) {
+  const n = {};
+  leads.forEach((l) => { n[l.source] = (n[l.source] || 0) + 1; });
+  const keys = Object.keys(n).sort((a, b) => n[b] - n[a]);
+  if (keys.length < 2) return "";
+  return `<div class="chips2" id="siteFilters"><button class="${siteFilter === "all" ? "on" : ""}" data-site="all">All sites · ${leads.length}</button>` +
+    keys.map((k) => `<button class="${k === siteFilter ? "on" : ""}" data-site="${esc(k)}">${esc(SOURCE[k] || k)} · ${n[k]}</button>`).join("") + `</div>`;
+}
+
 async function loadLeads(force) {
   if (page === "history") return loadHistory();
   if (page === "replies") return loadReplies(force);
   if (page === "sites") return loadSites(force);
-  const leads = await api(`/api/leads?view=${page}`);
+  const all = await api(`/api/leads?view=${page}`);
+  if (page === "apply" && siteFilter !== "all" && !all.some((l) => l.source === siteFilter)) siteFilter = "all";   // that site has nothing left
+  const leads = page === "apply" && siteFilter !== "all" ? all.filter((l) => l.source === siteFilter) : all;
   // redraw only when something changed, so a 3 s poll never moves the page under you
-  const sig = page + JSON.stringify(leads.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
+  const sig = page + siteFilter + JSON.stringify(all.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
   if (!force && sig === lastSig && $("list").firstElementChild) return;
   lastSig = sig;
   const [title, text] = EMPTY[page] || EMPTY.all;
   const skipped = page === "review" && state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
-  $("list").innerHTML = leads.length ? (page === "review" ? bulkBar(leads) : "") + `<div class="cards">${leads.map(card).join("")}</div>`
+  $("list").innerHTML = leads.length ? (page === "review" ? bulkBar(leads) : page === "apply" ? siteChips(all) : "") + `<div class="cards">${leads.map(card).join("")}</div>`
                                      : `<div class="empty"><b>${title}</b>${text}${skipped}</div>`;
 }
 
@@ -1224,6 +1237,10 @@ $("list").addEventListener("input", (e) => {
 $("list").addEventListener("click", (e) => {
   const f = e.target.closest("[data-rfilter]"); if (!f) return;
   replyFilter = f.dataset.rfilter; loadReplies(true);
+});
+$("list").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-site]"); if (!f) return;
+  siteFilter = f.dataset.site; localStorage.setItem("applySite", siteFilter); loadLeads(true);
 });
 $("list").addEventListener("click", (e) => {  // "Show all" on an empty filter
   if (page === "replies" && e.target.closest('a[data-nav="replies"]')) { replyFilter = "all"; }
