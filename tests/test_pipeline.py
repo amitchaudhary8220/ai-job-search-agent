@@ -325,6 +325,11 @@ def test_api_paste_and_list():
         assert http.post(f"/api/leads/{lead['id']}/draft").status_code == 200
         state = http.get("/api/state").json()
         assert state["counts"]["review"] == 1 and state["dry_run"] is True
+        for path in ("/", "/review", "/history", "/find", "/sites", "/settings"):  # each page has its own address
+            assert http.get(path).status_code == 200 and "<title>" in http.get(path).text
+        assert http.get("/nope").status_code == 404
+        trend = http.get("/api/trends").json()  # Acme's post asks for Node.js
+        assert trend["posts"] == 1 and {"skill": "Node.js", "share": 100} == {k: trend["skills"][0][k] for k in ("skill", "share")}
         assert http.post("/api/drafts/approve-all").json() == {"approved": 1}
         assert http.get("/api/state").json()["counts"]["approved"] == 1
         upload = http.post("/api/resumes", data={"label": "Full-stack", "use_for": "React + Node"},

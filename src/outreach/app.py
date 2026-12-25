@@ -118,10 +118,26 @@ class ResumeEdit(BaseModel):
 
 # ---------- page + state ----------
 
+# The app's pages: one file, and the page shows the part its address names (/review, /history...).
+PAGES = {"review", "approved", "apply", "history", "skipped", "all", "find", "sites", "settings"}
+
+
 @app.get("/")
 def index():
     # no-cache: the browser checks for a newer page each time, so an update shows without a hard refresh
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/trends")
+def get_trends():
+    return pipeline.trends()
+
+
+@app.get("/{page}")
+def page(page: str):
+    if page not in PAGES:
+        raise HTTPException(404, "no such page")
+    return index()
 
 
 @app.get("/api/state")

@@ -628,6 +628,38 @@ def schedule() -> dict:
     return out
 
 
+# Skills employers ask for, matched in the text of the job posts you collected (lowercased).
+TREND_SKILLS = [
+    ("Node.js", r"\bnode(?:\.?js)?\b"), ("TypeScript", r"\btypescript\b"), ("JavaScript", r"\bjavascript\b|\bes6\b"),
+    ("Python", r"\bpython\b"), ("Java", r"\bjava\b"), ("Spring Boot", r"\bspring ?boot\b"), ("Go", r"\bgolang\b"),
+    ("React", r"\breact(?:\.?js)?\b"), ("Next.js", r"\bnext\.?js\b"), ("NestJS", r"\bnest\.?js\b"), ("FastAPI", r"\bfastapi\b"),
+    ("Django", r"\bdjango\b"), ("MongoDB", r"\bmongo(?:db)?\b"), ("PostgreSQL", r"\bpostgres(?:ql)?\b"), ("MySQL", r"\bmysql\b"),
+    ("Redis", r"\bredis\b"), ("Kafka", r"\bkafka\b"), ("RabbitMQ", r"\brabbitmq\b"), ("AWS", r"\baws\b|amazon web services"),
+    ("GCP", r"\bgcp\b|google cloud"), ("Azure", r"\bazure\b"), ("Docker", r"\bdocker\b"), ("Kubernetes", r"\bkubernetes\b|\bk8s\b"),
+    ("Microservices", r"micro-?services?"), ("GraphQL", r"\bgraphql\b"), ("gRPC", r"\bgrpc\b"), ("CI/CD", r"\bci ?/ ?cd\b"),
+    ("System design", r"system design"), ("LLMs", r"\bllms?\b|large language models?"), ("RAG", r"\brag\b|retrieval[- ]augmented"),
+    ("LangChain", r"\blangchain\b"), ("LangGraph", r"\blanggraph\b"), ("AI agents", r"\bagentic\b|\b(?:ai|llm|autonomous) agents?\b"),
+    ("GenAI", r"\bgen ?ai\b|generative ai"), ("Vector DBs", r"vector (?:db|database|store|search)|\bpinecone\b|\bqdrant\b|\bweaviate\b|\bpgvector\b"),
+    ("MCP", r"\bmcp\b|model context protocol"), ("OpenAI", r"\bopenai\b"),
+]
+
+
+def trends(top: int = 14) -> dict:
+    """The skills most asked for across the job posts you collected, and whether profile.md mentions each."""
+    with db.connect() as con:
+        texts = [r[0].lower() for r in con.execute("SELECT coalesce(role, '') || ' ' || coalesce(post_text, '') FROM leads") if r[0].strip()]
+    from .llm import profile_text
+    mine = profile_text().lower()
+    skills = []
+    for label, pattern in TREND_SKILLS:
+        rx = re.compile(pattern)
+        n = sum(1 for t in texts if rx.search(t))
+        if n:
+            skills.append({"skill": label, "share": round(100 * n / len(texts)), "have": bool(rx.search(mine))})
+    skills.sort(key=lambda x: -x["share"])
+    return {"posts": len(texts), "skills": skills[:top]}
+
+
 def state() -> dict:
     with db.connect() as con:
         leads = db.leads_with_latest_email(con)
@@ -635,7 +667,8 @@ def state() -> dict:
         resumes = db.list_resumes(con)
     model = f"claude {settings.claude_model}" if settings.llm_backend == "claude" else f"inception {settings.model}"
     from .collector import COLLECT_STATE, last_collect_summary
-    return {"dry_run": settings.dry_run, "gmail_ready": settings.gmail_ready, "model": model, "collect": COLLECT_STATE,
+    return {"dry_run": settings.dry_run, "gmail_ready": settings.gmail_ready, "model": model, "score_model": settings.score_model,
+            "collect_min_gap_hours": settings.collect_min_gap_hours, "collect": COLLECT_STATE,
             "daily_limit": settings.daily_limit, "sent_today": sent_today, "min_fit_score": settings.min_fit_score,
             "auto_approve_min_fit": settings.auto_approve_min_fit, "followup_days": settings.followup_days,
             "counts": {**Counter(view_of(l) for l in leads), "history": sum(1 for l in leads if l["first_sent_at"])},

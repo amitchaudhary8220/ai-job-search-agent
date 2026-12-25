@@ -13,12 +13,15 @@
   --bg:#ffffff;--ink:#10213f;--muted:#6b7a93;--rule:#e7ecf3;--panel:#f6f8fc;--field:#ffffff;
   --accent:#2563eb;--accent-soft:#eef3fe;--on-accent:#ffffff;
   --good:#15803d;--warn:#a16207;--bad:#dc2626;--bad-soft:#fdeeee;--good-soft:#e7f6ec;
+  --grad:linear-gradient(135deg,#2563eb,#7c3aed);--lift:0 12px 32px -16px rgb(16 33 63 / .28);
   --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=dark]{color-scheme:dark;
   --bg:#0c1729;--ink:#e3eaf6;--muted:#8ea0bf;--rule:#1c2d49;--panel:#11213b;--field:#0f1d33;
   --accent:#4a82f0;--accent-soft:#15284a;--on-accent:#ffffff;
-  --good:#4ade80;--warn:#fbbf5a;--bad:#f87171;--bad-soft:#3a1a24;--good-soft:#12301f}
+  --good:#4ade80;--warn:#fbbf5a;--bad:#f87171;--bad-soft:#3a1a24;--good-soft:#12301f;
+  --grad:linear-gradient(135deg,#3b6fe0,#7c4ddb);--lift:0 12px 32px -16px rgb(0 0 0 / .7)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);overflow-x:clip}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -27,62 +30,152 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
 textarea{resize:vertical;line-height:1.6}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 14px;border-radius:8px;
-  border:1px solid var(--rule);background:var(--bg);color:var(--ink);font-weight:500;cursor:pointer;white-space:nowrap}
+  border:1px solid var(--rule);background:var(--bg);color:var(--ink);font-weight:500;cursor:pointer;white-space:nowrap;transition:border-color .15s,background .15s,color .15s}
 button:hover,.btn:hover{border-color:var(--muted);text-decoration:none}
 button:disabled{opacity:.45;cursor:default}
-button.primary,button.good{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-button.primary:hover,button.good:hover{filter:brightness(1.08)}
+button.primary,button.good,.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.primary:hover,button.good:hover,.btn.primary:hover{filter:brightness(1.08)}
 button.ghost,.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .spin::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
-.wrap{max-width:1180px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
 .grow{flex:1}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 
-/* header */
-.top{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:center;padding-block:28px 8px}
-.top h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin:0}
-.top .sub{color:var(--muted);font-size:14px}
-.status{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-left:auto}
-.chips{display:flex;gap:6px 14px;flex-wrap:wrap}
-.chip{font-size:13px;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
-.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--rule)}
-.chip.on::before{background:var(--good)}.chip.off::before{background:var(--bad)}.chip.dry::before{background:var(--warn)}
-.theme{min-height:32px;padding:0 10px;color:var(--muted)}
-.figs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:18px 0 4px;border-block:1px solid var(--rule)}
-.fig{border:0;border-radius:0;background:none;display:block;text-align:left;padding:16px 18px;min-height:0;font-weight:400}
-.fig + .fig{border-left:1px solid var(--rule)}
-.fig:hover{background:var(--panel)}
-.fig b{display:block;font-size:28px;font-weight:600;line-height:1.15;letter-spacing:-.02em}
-.fig span{font-size:13px;color:var(--muted)}
-.fig.on b{color:var(--accent)}
+/* layout: a quiet menu on the left, one page at a time on the right */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--rule);background:var(--panel);padding:24px 14px 18px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.01em;color:var(--ink);padding:0 8px}
+.mark{flex:none;width:30px;height:30px;border-radius:9px;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;letter-spacing:.02em;box-shadow:0 6px 16px -6px rgb(37 99 235 / .6)}
+.brand:hover{text-decoration:none}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;color:var(--muted);font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,color .15s}
+.nav a:hover{background:var(--bg);color:var(--ink);text-decoration:none}
+.nav a.on{background:var(--bg);color:var(--accent);box-shadow:0 1px 3px rgb(16 33 63 / .08),0 0 0 1px var(--rule)}
+.nav small{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.nav a.on small{color:var(--accent)}
+.nav .group{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:18px 10px 6px}
+.foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:10px}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+.live:hover{color:var(--ink);text-decoration:none}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none}
+.live i.dry{background:var(--warn)}.live i.off{background:var(--bad)}
+.theme{min-height:32px;padding:0 8px}
+.main{padding:36px clamp(16px,3.2vw,56px) 80px;max-width:1720px;width:100%}
+.ph{display:flex;gap:14px 24px;flex-wrap:wrap;align-items:flex-end;margin-bottom:28px}
+.ph h1{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:0}
+.ph .sub{margin:8px 0 0;color:var(--muted);font-size:14px;max-width:68ch}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actions select{width:auto;font-size:15px;padding:0 10px;min-height:38px}
+@media(max-width:820px){
+  .app{display:block}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--rule);padding:14px 16px 6px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  .nav{flex-direction:row;overflow-x:auto;order:3;width:100%;padding-bottom:6px}
+  .nav .group{display:none}
+  .foot{margin:0 0 0 auto;padding:0}
+  .main{padding-top:24px}
+  .ph h1{font-size:24px}
+}
 
-/* toolbar + progress */
-.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-block:16px}
-.tools .ghost{padding:0 10px}
-.tools select{width:auto;font-size:15px;padding:0 10px;min-height:38px}
-.progress{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:var(--accent-soft);display:grid;gap:8px;font-size:14px}
-.progress[hidden]{display:none}
+/* progress of a run, on every page */
+.progress{margin-bottom:20px;padding:12px 14px;border-radius:10px;background:var(--accent-soft);display:grid;gap:8px;font-size:14px}
 .track{height:4px;border-radius:99px;background:var(--rule);overflow:hidden;position:relative}
 .track i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:99px;transition:width .4s}
 .track.busy i{width:35%;animation:slide 1.4s ease-in-out infinite}
 @keyframes slide{from{left:-35%}to{left:100%}}
 
-/* layout */
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;padding-block:4px 64px;align-items:start}
-@media(max-width:920px){.grid{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig:nth-child(4){border-left:0}}
-@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig:nth-child(odd){border-left:0}.fig:nth-child(4){border-left:1px solid var(--rule)}}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:16px;overflow-x:auto}
-.tab{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);padding:0 10px;min-height:42px}
-.tab:hover{color:var(--ink)}
-.tab.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
-.tab small{margin-left:5px;color:var(--muted);font-weight:500}
+/* panels, overview */
+.panel{border:1px solid var(--rule);border-radius:14px;padding:20px 22px;background:var(--bg)}
+.panel h2{font-size:15px;font-weight:600;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+.panel > p{margin:0 0 12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px;align-items:start}
+.stack{display:grid;gap:18px}
+.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:20px}
+@media(max-width:1180px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.fig{display:block;border:1px solid var(--rule);border-radius:14px;background:var(--bg);padding:18px 20px;color:var(--ink);transition:transform .15s,box-shadow .15s}
+.fig:hover{text-decoration:none;transform:translateY(-2px);box-shadow:var(--lift)}
+.fig b{display:block;font-size:32px;font-weight:650;line-height:1.15;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.fig span{font-size:13px;color:var(--muted)}
+.fig.hot b{color:var(--accent)}
+.fig.feature{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 14px 34px -16px rgb(37 99 235 / .75)}
+.fig.feature b{color:#fff}.fig.feature span{color:rgb(255 255 255 / .85)}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start}
+.panel h2 .more{margin-left:auto;font-size:13px;font-weight:500}
+.recent{list-style:none;margin:0;padding:0}
+.recent li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--rule);font-size:14px}
+.recent li:first-child{border-top:0;padding-top:0}.recent li:last-child{padding-bottom:0}
+.recent .who{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .who span{color:var(--muted)}
+.recent time{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.todo{list-style:none;margin:0;padding:0}
+.todo li{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--rule);font-size:14px}
+.todo li:first-child{border-top:0;padding-top:0}
+.todo li:last-child{padding-bottom:0}
+.todo li.bad > span{color:var(--bad)}
+.todo .done{color:var(--muted)}
+.steps{display:grid;gap:12px;margin:0;padding:0;list-style:none;font-size:14px}
+.steps li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
+.steps b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
+.runs{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--rule);display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.runs .bad{color:var(--bad)}
+.kv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px 18px;margin:0;font-size:14px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:10px}}
+
+/* home page: a night sky, a turning Earth, an astronaut looking for work */
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:22px;margin-bottom:20px;color:#e6ecff;min-height:370px;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);align-items:center;
+  background:radial-gradient(900px 420px at 88% 112%,rgb(124 58 237 / .42),transparent 60%),radial-gradient(700px 380px at -4% -12%,rgb(37 99 235 / .34),transparent 60%),linear-gradient(160deg,#040817,#0a1330 55%,#120a2c);
+  box-shadow:0 26px 60px -32px rgb(10 20 60 / .6)}
+.sky{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.sky i{position:absolute;border-radius:50%;background:#fff;animation:twinkle var(--d) ease-in-out infinite;animation-delay:var(--delay)}
+@keyframes twinkle{0%,100%{opacity:.15}50%{opacity:1}}
+.shoot{position:absolute;z-index:-1;top:22%;left:28%;width:130px;height:1.5px;border-radius:2px;background:linear-gradient(90deg,rgb(255 255 255 / 0),#fff);opacity:0;animation:shoot 10s linear 3s infinite;pointer-events:none}
+.shoot.s2{top:66%;left:6%;animation-duration:14s;animation-delay:8s}
+@keyframes shoot{0%{opacity:0;transform:translate(0,0) rotate(-20deg)}1%{opacity:1}8%,100%{opacity:0;transform:translate(330px,-120px) rotate(-20deg)}}
+.hero-text{position:relative;z-index:2;padding:50px 0 50px 54px}
+.eyebrow{margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#a5b4fc}
+.hero h1{margin:0;font-size:clamp(34px,3.5vw,52px);line-height:1.05;letter-spacing:-.035em;font-weight:700;background:linear-gradient(92deg,#fff 10%,#c7d2fe 55%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-line{margin:14px 0 26px;font-size:16px;line-height:1.6;color:#c1cbef;max-width:46ch}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap}
+.hero .btn{min-height:42px;padding:0 18px;border-radius:10px}
+.btn.glow{background:#fff;border-color:#fff;color:#0a1330;box-shadow:0 10px 30px -8px rgb(167 139 250 / .75)}
+.btn.glow:hover{border-color:#fff;filter:brightness(.95)}
+.btn.glass{background:rgb(255 255 255 / .07);border-color:rgb(255 255 255 / .18);color:#e6ecff;backdrop-filter:blur(8px)}
+.btn.glass:hover{background:rgb(255 255 255 / .13);border-color:rgb(255 255 255 / .32)}
+.hero-chips{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:28px;font-size:13px;color:#98a6cf}
+.hero-chips span{display:inline-flex;align-items:center;gap:7px}
+.hero-chips i{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgb(74 222 128 / .18)}
+.hero-chips i.dry{background:#fbbf24;box-shadow:0 0 0 3px rgb(251 191 36 / .18)}.hero-chips i.off{background:#f87171;box-shadow:0 0 0 3px rgb(248 113 113 / .18)}
+.hero-art{position:relative;align-self:stretch;min-height:370px}
+#globe{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}
+.astro{position:absolute;left:5%;top:12%;width:72px;animation:drift 14s ease-in-out infinite;filter:drop-shadow(0 8px 18px rgb(0 0 0 / .45));pointer-events:none}
+@keyframes drift{0%,100%{transform:translate(0,0) rotate(-10deg)}50%{transform:translate(28px,20px) rotate(8deg)}}
+.legend{position:absolute;left:18px;bottom:16px;margin:0;display:flex;flex-direction:column;gap:5px;font-size:12px;color:#8fa0cc;pointer-events:none}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{flex:none;width:7px;height:7px;border-radius:50%}
+.legend .env{width:10px;height:7px;border-radius:1.5px;background:linear-gradient(160deg,transparent 46%,#7c3aed 47%,#7c3aed 53%,transparent 54%),linear-gradient(20deg,transparent 46%,#7c3aed 47%,#7c3aed 53%,transparent 54%),#fff}
+.cv{position:absolute;left:18%;top:7%;width:24px;animation:drift2 11s ease-in-out infinite;pointer-events:none}
+@keyframes drift2{0%,100%{transform:translate(0,0) rotate(12deg)}50%{transform:translate(-16px,24px) rotate(-18deg)}}
+.ticker{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:11px 22px;border-top:1px solid rgb(255 255 255 / .08);background:rgb(255 255 255 / .03);font-size:13px;position:relative;z-index:2}
+.tk-title{flex:none;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#a5b4fc}
+.tk-track{flex:1;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.tk-run{display:inline-flex;gap:10px;white-space:nowrap;animation:tick 70s linear infinite}
+.ticker:hover .tk-run{animation-play-state:paused}
+@keyframes tick{to{transform:translateX(-50%)}}
+.tk-run span{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:99px;background:rgb(255 255 255 / .06);border:1px solid rgb(255 255 255 / .1);color:#dbe3ff}
+.tk-run em{font-style:normal;color:#8fa0cc;font-variant-numeric:tabular-nums}
+.tk-run i{font-style:normal;color:#4ade80}
+@media(max-width:980px){.hero{grid-template-columns:1fr}.hero-text{padding:36px 28px 0}.hero-art{min-height:300px}}
 
 /* job cards */
-.card{border:1px solid var(--rule);border-radius:12px;padding:18px 20px;margin-bottom:12px;background:var(--bg);animation:rise .2s ease-out}
+.cards{display:grid;gap:16px;align-items:start}
+@media(min-width:1380px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{border:1px solid var(--rule);border-radius:14px;padding:20px 22px;background:var(--bg);animation:rise .2s ease-out;transition:box-shadow .2s}
+.card:hover,.site:hover,.panel:hover{box-shadow:var(--lift)}
+.site,.panel{transition:box-shadow .2s}
 @keyframes rise{from{opacity:0;transform:translateY(3px)}}
 .card .head{display:flex;gap:12px;align-items:flex-start}
 .score{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--panel);color:var(--muted)}
@@ -103,14 +196,14 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .email .label{font-size:13px;color:var(--muted)}
 .email .dirty{color:var(--warn)}
 .err{color:var(--bad);font-size:13px}
-.bulk{padding:12px 14px;border-radius:10px;background:var(--accent-soft);margin-bottom:12px}
+.bulk{padding:12px 14px;border-radius:10px;background:var(--accent-soft);margin-bottom:14px}
 .bulk > div{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .bulk .ask{display:none}.bulk.asking .ask{display:flex}.bulk.asking .first{display:none}
-.empty{text-align:center;padding:56px 16px;color:var(--muted)}
+.empty{text-align:center;padding:64px 16px;color:var(--muted)}
 .empty b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:4px}
 
 /* history */
-.hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px}
+.hist-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
 .hist{width:100%;border-collapse:collapse;table-layout:fixed;min-width:820px}
 .hist th{text-align:left;font-size:13px;color:var(--muted);font-weight:500;padding:10px 12px;border-bottom:1px solid var(--rule)}
 .hist td{padding:12px;border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}
@@ -120,44 +213,24 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .hist tr.b pre{white-space:pre-wrap;font:14px/1.6 var(--sans);margin:0}
 .hist .sub{font-size:13px;color:var(--muted)}
 
-/* hiring sites */
-.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.site{border:1px solid var(--rule);border-radius:12px;padding:16px 18px;display:grid;gap:8px;align-content:start;background:var(--bg)}
+/* source and hiring-site cards */
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.site{border:1px solid var(--rule);border-radius:14px;padding:18px 20px;display:grid;gap:8px;align-content:start;background:var(--bg)}
 .site p{margin:0;font-size:14px}.site .how{font-size:13px;color:var(--muted)}
+.site .name{font-weight:600;color:var(--ink)}
 .site .rank{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent)}
-.site .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:4px}
+.tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:4px;white-space:nowrap}
+.tag.apply{background:var(--panel);color:var(--muted)}.tag.off{background:var(--bad-soft);color:var(--bad)}
+.site .nums{font-size:13px;font-variant-numeric:tabular-nums}
+.site .last{font-size:13px;color:var(--muted)}.site .last.bad{color:var(--bad)}
 .login{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel);color:var(--muted);white-space:nowrap}
 .login.yes{background:var(--good-soft);color:var(--good)}.login.no{background:var(--bad-soft);color:var(--bad)}
-
-/* side column */
-.side{display:grid;gap:0}
-.box{border-top:1px solid var(--rule);padding-block:16px}
-.box:first-child{border-top:0;padding-top:0}
-.box h2,.box > summary{font-size:14px;font-weight:600;margin:0 0 10px}
-.box > summary{list-style:none;display:flex;justify-content:space-between;align-items:center;cursor:pointer;color:var(--ink);margin:0}
-.box > summary::after{content:"+";font-size:18px;font-weight:400;color:var(--muted)}
-.box[open] > summary::after{content:"−"}
-.box[open] > summary{margin-bottom:10px}
-.steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:14px}
-.steps li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px}
-.steps b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
-.sources{display:grid;gap:12px;margin:0;padding:0;list-style:none;font-size:14px}
-.sources li{display:grid;gap:3px}
-.sources .name{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.sources .name a{font-weight:600;color:var(--ink);text-decoration:none}
-.sources .name a:hover{text-decoration:underline}
-.sources .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
-.sources .tag.apply{background:var(--panel);color:var(--muted)}
-.sources .off{font-size:12px;color:var(--bad)}
-.sources .about,.later li{color:var(--muted);font-size:13px}
-.sources .nums{font-size:13px;font-variant-numeric:tabular-nums}
-.sources .last{font-size:13px;color:var(--muted)}.sources .last.bad{color:var(--bad)}
-.later{margin-top:12px;font-size:13px}
-.later summary{cursor:pointer;color:var(--muted)}
-.later ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px}
+.plain{margin:0;padding-left:18px;display:grid;gap:8px;font-size:14px;color:var(--muted)}
+.plain b{color:var(--ink);font-weight:600}
 .resumes{display:grid;gap:10px}
-.resume{display:grid;gap:6px;padding:10px;border-radius:10px;border:1px solid var(--rule)}
+.resume{display:grid;gap:6px;padding:12px;border-radius:10px;border:1px solid var(--rule)}
 .resume input{padding:6px 9px;font-size:15px}
+.form{display:grid;gap:8px}
 
 /* toasts */
 #toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9;max-width:min(420px,calc(100vw - 32px))}
@@ -167,85 +240,155 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 </style>
 </head>
 <body>
-<header class="top wrap">
-  <div><h1>Job outreach</h1><span class="sub">Hiring posts from LinkedIn, YC, Wellfound and Hacker News: emails sent from your Gmail, or notes you paste when you apply.</span></div>
-  <div class="status"><span class="chips" id="chips"></span><button class="theme" id="theme" aria-label="Switch light or dark mode"></button></div>
-</header>
+<div class="app">
+<aside class="side">
+  <a class="brand" href="/" data-nav=""><span class="mark">JO</span>Job outreach</a>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <a href="/" data-nav="">Overview</a>
+    <span class="group">Jobs</span>
+    <a href="/review" data-nav="review">To review<small data-count="review"></small></a>
+    <a href="/approved" data-nav="approved">Approved<small data-count="approved"></small></a>
+    <a href="/apply" data-nav="apply">Apply on site<small data-count="apply"></small></a>
+    <a href="/history" data-nav="history">History<small data-count="history"></small></a>
+    <a href="/skipped" data-nav="skipped">Skipped<small data-count="skipped"></small></a>
+    <a href="/all" data-nav="all">All jobs</a>
+    <span class="group">Sources</span>
+    <a href="/find" data-nav="find">Find jobs</a>
+    <a href="/sites" data-nav="sites">Hiring sites</a>
+    <span class="group">App</span>
+    <a href="/settings" data-nav="settings">Settings</a>
+  </nav>
+  <div class="foot"><a class="live" id="live" href="/settings" data-nav="settings"></a><button class="theme ghost" id="theme" aria-label="Switch light or dark mode"></button></div>
+</aside>
 
-<main class="wrap">
-  <nav class="figs" id="figs" aria-label="Summary"></nav>
-  <div class="tools">
-    <select id="range" aria-label="Collect range"><option value="auto">Since last collect</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
-    <button id="btnCollect" class="primary" title="Claude reads LinkedIn in its own Brave tab, read-only. Skipped if it was read in the last COLLECT_MIN_GAP_HOURS">Collect posts</button>
-    <button id="btnBoards" title="YC, Wellfound and Hacker News: India or remote jobs for your roles">Job boards</button>
-    <button id="btnDraft">Write emails</button>
-    <button id="btnSend" class="good">Send approved</button>
-    <span class="grow"></span>
-    <button id="btnReplies" class="ghost">Check replies</button>
-    <button id="btnFollow" class="ghost">Draft follow-ups</button>
-    <a class="btn ghost" href="/api/leads.csv" download title="Download all jobs as CSV">CSV</a>
-    <button id="btnRefresh" class="ghost" title="Refresh" aria-label="Refresh">↻</button>
-  </div>
+<main class="main">
+  <header class="ph" id="ph">
+    <div class="grow"><h1 id="pageTitle">Job outreach</h1><p class="sub" id="pageSub"></p></div>
+    <div class="actions">
+      <button id="btnDraft" data-for="review" title="Claude writes an email for every new job that has none yet">Write emails</button>
+      <button id="btnSend" class="good" data-for="approved">Send approved</button>
+      <button id="btnReplies" data-for="history" title="Looks in your Gmail for replies and bounces">Check replies</button>
+      <button id="btnFollow" data-for="history">Draft follow-ups</button>
+      <a class="btn ghost" data-for="history" href="/api/leads.csv" download title="Download all jobs as CSV">CSV</a>
+      <select id="range" data-for="find" aria-label="How far back to read LinkedIn"><option value="auto">Since last read</option><option value="24h">Past 24 hours</option><option value="week">Past week</option></select>
+      <button id="btnCollect" class="primary" data-for="find" title="Claude reads LinkedIn in its own Brave tab, read-only">Collect posts</button>
+      <button id="btnBoards" data-for="find" title="YC, Wellfound and Hacker News: India or remote jobs for your roles">Job boards</button>
+    </div>
+  </header>
   <div class="progress" id="progress" hidden><span id="progressText"></span><div class="track" id="track"><i></i></div></div>
 
-  <div class="grid">
-    <section>
-      <nav class="tabs" id="tabs" aria-label="Views"></nav>
-      <div id="list"></div>
+  <section id="overview" hidden>
+    <section class="hero" aria-label="Today">
+      <div class="sky" id="sky" aria-hidden="true"></div>
+      <i class="shoot" aria-hidden="true"></i><i class="shoot s2" aria-hidden="true"></i>
+      <div class="hero-text">
+        <p class="eyebrow" id="heroEyebrow"></p>
+        <h1 id="heroTitle"></h1>
+        <p class="hero-line" id="heroLine"></p>
+        <div class="hero-cta" id="heroCta"></div>
+        <div class="hero-chips" id="heroChips"></div>
+      </div>
+      <div class="hero-art">
+        <canvas id="globe" role="img" aria-label="A turning Earth with your applications flying out of Noida. Drag to spin it."></canvas>
+        <svg class="astro" viewBox="0 0 80 84" aria-hidden="true">
+          <defs><linearGradient id="visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#312e81"/></linearGradient></defs>
+          <rect x="17" y="30" width="34" height="28" rx="9" fill="#aab6d8"/>
+          <rect x="5" y="33" width="20" height="9" rx="4.5" fill="#e8eefc" transform="rotate(-32 15 37)"/>
+          <rect x="44" y="36" width="20" height="9" rx="4.5" fill="#e8eefc" transform="rotate(24 54 40)"/>
+          <rect x="21" y="32" width="30" height="30" rx="11" fill="#f1f5ff"/>
+          <rect x="22" y="56" width="10" height="18" rx="5" fill="#e8eefc" transform="rotate(10 27 60)"/>
+          <rect x="38" y="56" width="10" height="18" rx="5" fill="#e8eefc" transform="rotate(-14 43 60)"/>
+          <rect x="29" y="42" width="14" height="8" rx="2.5" fill="#6366f1"/><circle cx="33" cy="46" r="1.4" fill="#a5f3fc"/><circle cx="38.5" cy="46" r="1.4" fill="#fca5a5"/>
+          <circle cx="36" cy="22" r="16" fill="#f8faff"/>
+          <rect x="25" y="15" width="23" height="14" rx="7" fill="url(#visor)"/>
+          <path d="M29 19q3-2.5 8-2" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".75"/>
+          <g transform="rotate(14 66 52)"><rect x="58" y="47" width="17" height="12" rx="2.5" fill="#f59e0b"/><path d="M63 47v-2.5h7V47" stroke="#b45309" stroke-width="1.6" fill="none"/><rect x="58" y="51.5" width="17" height="1.6" fill="#b45309" opacity=".5"/></g>
+        </svg>
+        <p class="legend" aria-hidden="true"><span><i class="env"></i>an application in flight</span><span><i style="background:#fbbf24"></i>you, in Noida</span><span><i style="background:#c4b5fd"></i>where the jobs are</span><span>drag to spin</span></p>
+        <svg class="cv" viewBox="0 0 26 32" aria-hidden="true"><rect x="1" y="1" width="24" height="30" rx="3" fill="#f8faff"/><rect x="5" y="6" width="9" height="3" rx="1.5" fill="#6366f1"/><rect x="5" y="13" width="16" height="2" rx="1" fill="#cbd5e1"/><rect x="5" y="18" width="12" height="2" rx="1" fill="#cbd5e1"/><rect x="5" y="23" width="15" height="2" rx="1" fill="#cbd5e1"/></svg>
+      </div>
+      <div class="ticker" id="ticker" hidden><span class="tk-title">Trending in your job posts</span><div class="tk-track"><div class="tk-run" id="trend"></div></div></div>
     </section>
+    <div class="figs" id="figs"></div>
+    <div class="three">
+      <div class="panel"><h2>Needs you</h2><ul class="todo" id="todo"></ul></div>
+      <div class="panel"><h2>Recently sent <a class="more" href="/history" data-nav="history">All history</a></h2><ul class="recent" id="recent"></ul></div>
+      <div class="panel"><h2>Runs on its own</h2><ul class="steps" id="autopilot"></ul><div class="runs" id="runs"></div></div>
+    </div>
+  </section>
 
-    <aside class="side">
-      <div class="box">
-        <h2>Autopilot</h2>
-        <ul class="steps" id="autopilot"></ul>
-        <p class="small muted" id="lastCollect" style="margin:12px 0 0"></p>
-        <p class="small muted" id="limits" style="margin:6px 0 0"></p>
+  <section id="find" hidden>
+    <div class="stack">
+      <div class="sites" id="sources"></div>
+      <div class="two">
+        <div class="panel">
+          <h2>Add a post by hand</h2>
+          <p class="small muted">Paste a hiring post you found yourself. Claude finds the HR email, scores the fit and picks a resume.</p>
+          <div class="form">
+            <textarea id="pasteText" rows="6" placeholder="The whole post, including the author's name"></textarea>
+            <input id="pasteUrl" placeholder="Post link (optional, stops it being added twice)">
+            <div><button id="btnPaste" class="primary">Add post</button></div>
+          </div>
+        </div>
+        <div class="panel"><h2>Looked at, not added</h2><ul class="plain" id="sourcesLater"></ul></div>
       </div>
-      <div class="box">
-        <h2>Sources</h2>
-        <ul class="sources" id="sources"></ul>
-        <details class="later"><summary>Looked at, not added</summary><ul id="sourcesLater"></ul></details>
-      </div>
+    </div>
+  </section>
 
-      <details class="box" id="pastePanel">
-        <summary>Add a post by hand</summary>
-        <p class="small muted" style="margin-top:0">Paste a hiring post. Claude finds the HR email in it, scores the fit and picks a resume.</p>
-        <textarea id="pasteText" rows="6" placeholder="The whole post, including the author's name"></textarea>
-        <input id="pasteUrl" placeholder="Post link (optional, stops it being added twice)" style="margin-top:8px">
-        <button id="btnPaste" class="primary" style="margin-top:8px;width:100%">Add post</button>
-      </details>
-
-      <details class="box" id="resumePanel">
-        <summary>Resumes <span class="pill" id="resumeCount"></span></summary>
-        <p class="small muted" style="margin-top:0">One PDF per flavour. "Use for" tells Claude which jobs each suits. HR sees the file as Your_Name_Resume.pdf.</p>
+  <section id="settings" hidden>
+    <div class="two">
+      <div class="panel"><h2>How it runs</h2><dl class="kv" id="kv"></dl></div>
+      <div class="panel">
+        <h2>Resumes <span class="pill" id="resumeCount"></span></h2>
+        <p class="small muted">One PDF per flavour. "Use for" tells Claude which jobs each suits. HR sees the file as Your_Name_Resume.pdf.</p>
         <div class="resumes" id="resumeTable"></div>
-        <div style="display:grid;gap:8px;margin-top:12px">
+        <div class="form" style="margin-top:14px">
           <input id="rLabel" placeholder="Label, e.g. GenAI">
           <input id="rUse" placeholder="Use for, e.g. AI / LLM engineer roles">
           <input id="rFile" type="file" accept="application/pdf">
-          <button id="btnResume" class="primary">Add resume</button>
+          <div><button id="btnResume" class="primary">Add resume</button></div>
         </div>
-      </details>
-    </aside>
-  </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="list" hidden></div>
 </main>
+</div>
 <div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
 {
-const VIEWS = [["review", "To review"], ["approved", "Approved"], ["apply", "Apply on site"], ["history", "History"], ["skipped", "Skipped"], ["all", "All"], ["sites", "Hiring sites"]];
+// Each page has its own address (/review, /history...); the server sends this same file for all of them.
+const PAGES = {
+  "": [() => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; },
+       (s) => [new Date().toLocaleDateString("en-IN", {weekday: "long", day: "numeric", month: "long"}), `${s.sent_today} sent today`,
+               s.schedule.night && `next read at ${s.schedule.night}`].filter(Boolean).join(" · ")],
+  review: ["To review", "Emails Claude wrote for hiring posts with an HR email. Approve them, edit them, or skip the job."],
+  approved: ["Approved", (s) => s.schedule.send ? `These go out from your Gmail at ${s.schedule.send}, 20 seconds apart. Send approved sends them now.` : "These go out at the next send."],
+  apply: ["Apply on site", "Jobs with no HR email. Copy the note, apply on the site, then mark it applied."],
+  history: ["History", "Every email and on-site application, and what happened after. Click a row to read it."],
+  skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
+  all: ["All jobs", "Every job the app has seen."],
+  find: ["Find jobs", (s) => `Claude reads ${readers(s)} in its own Brave tab. That uses your Claude plan, so it reads ${s.collect_min_gap_hours ? `at most once every ${s.collect_min_gap_hours} hours` : "on every click"}. The job boards are read without Claude: only new jobs use tokens. Both run on their own at ${s.schedule.night || "night"}.`],
+  sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
+  settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
+};
+const LIST_PAGES = ["review", "approved", "apply", "history", "skipped", "all", "sites"];
 const SOURCE = {yc: "YC", wellfound: "Wellfound", hn: "Hacker News", linkedin: "LinkedIn", x: "X", reddit: "Reddit", csv: "CSV", manual: "added by you"};
-// The open tab lives in the URL (#history...), so a refresh or a bookmark keeps it.
-const fromHash = () => VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : null;
-let view = fromHash(), state = null, poll = null, wasRunning = null, wasBoards = false, lastSig = "", sentRows = [];
+const fromPath = () => { const p = location.pathname.replace(/^\/+|\/+$/g, ""); return p in PAGES ? p : ""; };
+{ const h = location.hash.slice(1); if (location.pathname === "/" && h && h in PAGES) history.replaceState(null, "", "/" + h); }  // old #history bookmarks
+let page = fromPath(), state = null, poll = null, wasRunning = null, wasBoards = false, lastSig = "", sentRows = [];
 const openRows = new Set();
-const edits = new Map();  // email id -> {subject, body} you typed but have not saved: survives every redraw
+const edits = new Map();  // email id -> {subject, body} you typed but have not saved: survives every redraw and page change
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const when = (iso) => iso ? new Date(iso).toLocaleString("en-IN", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
 const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "";
 const clock = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"});
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const link = (p, text, cls = "btn") => `<a class="${cls}" href="/${p}" data-nav="${p}">${text}</a>`;
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {headers: opts.body && !(opts.body instanceof FormData) ? {"content-type": "application/json"} : {}, ...opts});
@@ -269,59 +412,364 @@ async function run(button, label, fn) {
   finally { button.disabled = false; button.textContent = old; button.classList.remove("spin"); await refresh(true); }
 }
 
-// ---- the header: what is going on right now ----
-function renderHeader(s) {
-  const chips = [
-    s.dry_run ? ["dry", "Dry run: nothing is sent"] : ["on", "Live: sends from your Gmail"],
-    s.gmail_ready ? ["on", "Gmail connected"] : ["off", "Gmail not connected"],
-    ["", s.model],
-    ["", s.auto_approve_min_fit ? `Auto-approves fit ${s.auto_approve_min_fit}+` : "You approve every email"],
-  ];
-  $("chips").innerHTML = chips.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join("");
+// ---- the menu and the page frame ----
+function renderNav(s) {
+  for (const el of document.querySelectorAll("[data-count]")) el.textContent = s.counts[el.dataset.count] || "";
+  for (const a of document.querySelectorAll("#nav a")) {
+    a.classList.toggle("on", a.dataset.nav === page);
+    a.dataset.nav === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  }
+  const [cls, text] = s.dry_run ? ["dry", "Dry run: nothing is sent"] : s.gmail_ready ? ["", "Live · Gmail connected"] : ["off", "Gmail not connected"];
+  $("live").innerHTML = `<i class="${cls}"></i>${esc(text)}`;
+}
+
+function showPage(s) {
+  const [name, sub] = PAGES[page], title = typeof name === "function" ? name(s) : name;
+  $("pageTitle").textContent = title;
+  $("pageSub").textContent = typeof sub === "function" ? sub(s) : sub;
+  document.title = page ? `${title} · Job outreach` : "Job outreach";
+  for (const el of document.querySelectorAll("[data-for]")) el.hidden = el.dataset.for !== page;
+  $("ph").hidden = page === "";
+  if (page !== "") space.stop();
+  $("overview").hidden = page !== "";
+  $("find").hidden = page !== "find";
+  $("settings").hidden = page !== "settings";
+  $("list").hidden = !LIST_PAGES.includes(page);
+}
+
+function go(p) {
+  if (p !== page) { history.pushState(null, "", "/" + p); page = p; lastSig = ""; $("list").replaceChildren(); scrollTo(0, 0); }
+  refresh(true).catch((e) => say(e.message, true));
+}
+
+// ---- Home page sky: a turning dotted Earth, and your applications flying out of Noida ----
+// Rough coastlines as lon,lat pairs: at one dot per 2 degrees nobody can tell them from a real map.
+const LAND = [
+  [-168,66,-162,70.5,-150,71,-140,69.6,-128,70,-115,68.5,-98,69,-90,68.5,-82,69.5,-86,66.5,-90,64,-94,61,-93,58.5,-88,56.5,-82.5,55,-82,52.5,-79,51.5,-77,55.5,-77.5,60,-73,62,-65,60,-61,56,-57,52,-59.5,47.8,-64,46,-66,45,-70,43.5,-70.5,41.5,-74,40.5,-76,37,-75.5,35.2,-81,31.5,-80,25.3,-82.5,27.5,-83,29.5,-86,30.3,-89.5,30,-94,29.5,-97.2,27.5,-97.5,22,-95.5,18.6,-91,18.8,-90.5,21,-87,21.5,-88.2,16,-83.4,15,-83.6,11,-81.5,9,-79.5,9.5,-77.4,8.5,-78.2,7.3,-80,7.3,-83,8.3,-85.7,10.5,-87.5,13,-91.5,14,-94.5,16.1,-98,16.2,-102,18,-105.5,20.5,-108.5,25.5,-112.5,30,-114.8,31.7,-113,29,-110.3,24.2,-109.9,22.9,-112,24.8,-114.2,27.7,-115.8,30.4,-117.1,32.5,-120.6,34.6,-122.5,37.7,-124.2,40.4,-124,46.2,-124.7,48.4,-127.5,50.5,-130.5,54.5,-135,57.5,-139.5,59.5,-146,61,-151,59.5,-154,57.5,-158.5,56,-163,55,-162,58.5,-166,61.5,-164.5,63.2,-165.5,64.5],
+  [-73,78,-62,82,-40,83.5,-22,82.5,-18,78,-20,74,-22,70.5,-28,68.3,-35,66,-40,65,-43.3,60,-48,61,-51,63.5,-53.5,67,-55,70.5,-58,75.5,-66,77],
+  [-123,71.5,-118,76.5,-105,78.5,-90,81,-70,83,-62,82,-70,79,-80,76.5,-78,73,-86,72.5,-96,71,-105,72,-115,71.5],
+  [-80,73.7,-72,71,-66,67.5,-64,64.5,-68,62.5,-74,64.5,-78,66.5,-82,69,-88,70.5],
+  [-84.9,21.9,-81.5,23.1,-77,21.5,-74.2,20.2,-77.7,19.9,-81,21.7],
+  [-77.3,8,-72,12,-67,10.8,-62,10.5,-60,8.5,-57,6,-52,5,-50,1.5,-48,-1,-44,-2.5,-40,-3,-35,-5.5,-35,-9,-38.5,-13,-39,-17.5,-41,-22,-44.5,-23,-48.5,-26.5,-48.5,-28.5,-52,-32,-54,-34.5,-57,-35,-57.5,-38,-62,-39,-65,-41,-65,-45,-67.5,-46.5,-66,-48,-69,-51,-68.5,-53,-67,-55,-71,-54,-74,-52,-75.5,-48,-73.5,-44,-73.5,-38,-71.5,-32,-70.5,-24,-70.3,-18.3,-75,-15.5,-77,-12,-79.5,-7,-81,-5,-80,-1,-80,1,-78.5,2.5,-77.5,4,-77.3,7.5],
+  [-9,37,-9.5,43,-1.5,43.4,-1.2,46,-4.5,48.5,-1.5,49.6,1.8,50.9,4.5,52.7,8.5,53.6,8.3,57,10.5,57.7,10.8,56,12.4,54.4,14,54,18.5,54.8,21.2,55.2,21,57,24,57.3,23.5,59.3,29.5,59.9,23,59.8,21.5,61.5,25,65,25.4,65.8,22,65.8,19,63.5,17.3,61.5,18.8,59.8,16.5,57,14.4,55.6,12.8,55.5,11.8,58,10.6,59.3,8.2,58.1,5.5,58.9,5,61.5,8,63.4,12.5,66,15.5,68.8,19,70,25,71.1,31,70.3,33.5,69.3,41,67.5,44,68.4,53,68.8,60,69.6,68,69.5,72,73,80,73.5,88,75.5,100,77,104.3,77.7,113,76,113.5,73.6,122,73,130,71,140,72.5,152,71,160,69.8,170,70,180,68.8,180,65.5,178,64.5,174,62,164,60,162.5,57.5,163,56,156.6,51,155.5,55.5,156.5,57.8,163,62,155,59.5,149,59.5,143,59.3,138.5,56.5,141.4,53,140.5,48.5,138.5,46.8,135.3,43.6,132,43,130.7,42.3,129.7,41,128.4,38.6,129.4,36,129.1,35.1,126.4,34.4,126.2,36.8,126.7,37.8,125,39.6,121.6,40.9,121.2,38.8,118.5,39.1,117.6,38.6,119,37.2,122.6,37.4,120.5,36,119.2,35,120.9,32.6,121.9,30.9,122,29.5,119.8,25.7,116.5,23,114.2,22.3,111,21.4,110,20.3,108.4,21.6,106.6,20.2,105.7,18.9,106.7,17.3,108.9,15.3,109.3,12,107.6,10.4,105,8.6,104.8,10.2,103.2,10.8,102.5,12.2,100.9,12.8,100,13.5,99.2,10.3,100.4,7.3,102.1,6.2,103.4,4.3,104.2,1.4,103.4,1.3,101.3,2.9,100.2,5.6,98.3,8,98.5,10.8,97.7,16.5,95.4,15.8,94.3,16,94.5,18.7,92.3,20.7,91.8,22.4,90.6,22.1,88.1,21.6,86.9,21,85.2,19.6,82.3,16.6,80.3,15.4,80.2,13,79.8,10.3,78.2,8.9,77.5,8.1,76.3,9.5,75.7,11.6,74.8,13,73.5,15.8,72.8,19,72.6,21.3,70.2,20.8,69,22.4,70.3,22.9,68.4,23.6,67.2,24.8,64.5,25.2,61.6,25.2,58.8,25.6,57.3,25.9,56.3,27.1,54.6,26.6,52.5,27.4,51.2,28.1,50.2,29.9,48.6,30,48,29.4,48.5,28,50,26.3,51.6,24.6,54,24.1,56.1,26.1,56.4,24.6,58.6,23.6,59.8,22.4,58.8,20.5,57.8,18.9,55.5,17.5,52.2,16,48.7,14,45,12.8,43.5,12.7,42.8,15,41.2,18,39.2,21.4,37.6,24.5,35.2,28,34.9,29.5,34.2,27.8,32.6,29.9,32.3,31.3,34.3,31.3,35,33.1,35.9,35.5,36,36.6,32.5,36.1,30.6,36.8,28.2,36.7,27.3,37.8,26.3,38.6,26.6,40.3,29,41.1,26,40.8,23.8,40.5,22.7,40.5,23.1,39.3,24.1,38.2,23,36.5,21.7,36.8,21.1,37.9,20.2,39.7,19.4,41.9,16.4,43.5,13.7,45.6,12.3,45.3,12.4,44.2,13.9,42.6,16.2,41.9,18.5,40.2,16.9,38.9,15.7,38,15.8,39.6,14.4,40.6,12.3,41.7,10.5,42.9,10.2,43.9,8.8,44.4,6.8,43.4,4.7,43.4,3.1,43.1,3.2,41.9,0.9,41,-0.3,39.4,0.1,38.7,-0.8,37.6,-2.2,36.7,-4.4,36.7,-5.6,36],
+  [-5.9,35.8,-2,35.1,3,36.8,10,37.2,11,35.2,10.2,34.2,11.5,33,15.3,32.3,19.9,30.9,20,32,23,32.6,25.2,31.6,29,30.9,32.3,31.3,32.6,29.9,33.6,27.8,35.5,24,37.2,21,38.6,18,39.7,15.5,41.7,13.3,43.3,11.9,44.6,10.4,51.2,11.8,51,10.4,49.5,6,47.9,4.4,45.4,2,43,-0.5,41.5,-1.8,39.7,-4.1,38.8,-6.5,39.5,-10,40.5,-11.5,40.6,-15,37,-17.6,34.8,-19.8,35.5,-22.5,35.5,-24,32.9,-25.9,32.5,-28.6,31,-30,28.5,-32.5,25.6,-34,22,-34.2,20,-34.8,18.4,-34.2,18,-32,17,-29,15.2,-27,14.5,-23,12.2,-18.5,11.8,-17,12.5,-13.5,13.2,-8.8,12.3,-6,9.5,-2.5,9.3,0.5,9.7,3.8,8.5,4.6,6,4.3,3.4,6.4,1.2,6.1,-2,4.8,-4,5.2,-7.5,4.4,-10.8,6.6,-13.3,8.5,-15,11,-16.8,13.5,-17.4,14.7,-16.4,19.4,-17,21,-15,24.5,-13,27.5,-9.8,29.8,-9.6,32,-6.8,34],
+  [49.3,-12,50.5,-15.5,49.6,-17.5,48.5,-21,47.1,-24.9,45,-25.4,43.6,-23.5,43.3,-21.5,44.4,-19.5,44,-17,46.3,-15.7,48,-13.5],
+  [113.5,-22,114,-26.5,115,-30.5,115,-34.2,118,-35,123.5,-33.9,126,-32.3,131,-31.5,134.2,-32.8,136,-34.5,137.8,-32.6,138,-35.6,140,-37.8,143.5,-38.8,146.3,-39.1,150,-37.5,151.2,-33.9,153.6,-28.2,153,-25.5,150.8,-22.5,146.8,-19.2,145.4,-16.5,143.5,-14,142.5,-10.7,141.6,-12.7,141.5,-16.5,140.8,-17.4,139,-17,136.5,-15.5,136.7,-12.2,132.5,-11.5,130.8,-12.4,129.5,-15,126.5,-14,124.5,-16.5,122.2,-18,121,-19.5,118.5,-20.3,116.7,-20.6,114.1,-21.8],
+  [144.6,-40.7,148.3,-40.9,148,-43.2,146,-43.6,145.2,-42.2],
+  [172.7,-34.4,174.8,-36.8,178.5,-37.7,177,-39.3,175,-41.5,174.6,-39.8,173.8,-39.2],
+  [172.7,-40.5,174.2,-41.7,173,-43.8,171.2,-44.4,169,-46.6,166.5,-46,168,-44,170.8,-42.7],
+  [130,31.2,131.5,31.5,132,33.8,135,33.5,136.9,34.3,139,34.7,140.9,35.7,141,38.3,142,39.5,141.4,41.4,140,40.5,139.8,38.5,138.5,37.4,136.7,37.3,135.5,35.6,133,35.5,131,34.4,129.8,33.3],
+  [140,41.5,141.5,42.5,143.2,42,145.6,43.3,144.5,44,141.9,45.5,141.5,43.3,140.4,43.3],
+  [-5.7,50.1,1.4,51.2,1.7,52.7,0.2,53.5,-1.6,55.6,-2,57.6,-3.4,58.6,-5,58.6,-6.2,57.5,-5.6,56,-4.9,54.8,-3,54,-3.2,53.3,-4.6,52.8,-5.2,51.7,-3,51.2],
+  [-6,52.2,-6.2,54.6,-7.5,55.3,-10,54.2,-10.4,51.8,-8,51.6],
+  [-22,64,-24,65.5,-22.5,66.4,-16,66.5,-13.5,65.2,-15,64.3,-19,63.4],
+  [79.9,9.8,81.9,7.5,81.6,6.4,80.6,5.9,79.9,6.8],
+  [120.1,23,121.5,25.3,121.9,24.6,120.8,21.9],
+  [120,18.5,122.2,18.5,122,16.5,124,13,121.6,14,120.6,14.3,119.8,16.2],
+  [122,7,125.5,9.8,126.6,7.2,125.4,5.6,124,6.5],
+  [95.3,5.6,97.5,5.2,100.4,2.2,103.8,-1,106,-3.3,105.8,-5.9,104.5,-5.9,102.3,-4,100.4,-1,98.7,1.7,96,3.9],
+  [105.2,-6.8,108.5,-6.4,111,-6.4,114.4,-7.7,114.5,-8.7,110,-8.2,106.4,-7.4],
+  [109,1.7,111.5,2.5,113.5,3.5,115.5,5.2,117,7,119.2,5.3,118.2,4.4,118.5,1,117.5,0,116.5,-2,116,-3.8,114.5,-4,111.8,-3.3,110.2,-2.9,109.2,-0.5],
+  [119.4,-5.4,119.4,-1,120.8,1.2,125,1.5,121,-1.5,121.6,-4.8],
+  [131,-1.5,134,-0.8,135,-3.3,138,-1.6,141,-2.6,145.8,-4.9,147.5,-6,150.5,-10.5,147,-10,144,-7.8,142.5,-9.3,140.5,-8.9,138.3,-8.3,137.5,-5,134,-4,132,-2.8],
+  [12.4,38,15.6,38.3,15.1,36.7,12.5,37.6],
+];
+const WATER = [  // seas inside the land outlines: Black Sea, Caspian
+  [28,41.3,28.6,43.4,29.7,45.3,30.8,46.5,33.5,44.5,36.5,45.2,37.5,44.8,39.8,43.4,41.6,41.6,38.3,40.9,35,42,31.3,41.2],
+  [47.5,45.5,49.5,46.6,51.5,47,53,46.6,51.3,45,52.7,42.4,53,40.6,54,38,53.9,37.3,50.4,37.1,49,38.4,49.5,40.3,48,41.9,47.4,43.2],
+];
+const HOME = [77.39, 28.54];  // Noida
+const CITY = {bengaluru: [77.59, 12.97], bangalore: [77.59, 12.97], hyderabad: [78.49, 17.39], pune: [73.86, 18.52], mumbai: [72.88, 19.08],
+  chennai: [80.27, 13.08], kolkata: [88.36, 22.57], ahmedabad: [72.57, 23.02], jaipur: [75.79, 26.91], indore: [75.86, 22.72], kochi: [76.27, 9.93],
+  mohali: [76.72, 30.7], chandigarh: [76.78, 30.73], coimbatore: [76.96, 11.0], singapore: [103.82, 1.35], dubai: [55.27, 25.2], london: [-0.13, 51.51],
+  berlin: [13.4, 52.52], amsterdam: [4.9, 52.37], lisbon: [-9.14, 38.72], "san francisco": [-122.42, 37.77], "new york": [-74.0, 40.71],
+  toronto: [-79.38, 43.65], sydney: [151.21, -33.87], tokyo: [139.69, 35.69]};
+
+const space = (() => {
+  const D = Math.PI / 180, TILT = 20 * D, SWAY = 30 * D, PERIOD = 50000;  // sways 30 degrees each way around India, every 50 s
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let dots = null, arcs = [], key = "", raf = 0, base = -64 * D, rot = base, clock = 0, drag = null, last = 0, W = 0, H = 0, wired = false;
+  const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const yi = p[i + 1], yj = p[j + 1]; if ((yi > y) !== (yj > y) && x < (p[j] - p[i]) * (y - yi) / (yj - yi) + p[i]) c = !c; } return c; };
+  const isLand = (lon, lat) => lat < -70 || (LAND.some((p) => inPoly(lon, lat, p)) && !WATER.some((p) => inPoly(lon, lat, p)));
+  const unit = ([lon, lat]) => [Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D), Math.cos(lat * D) * Math.cos(lon * D)];
+  function build() {  // one dot every 2.1 degrees, land only
+    const out = [];
+    for (let lat = -84; lat <= 84; lat += 2.1) {
+      const n = Math.round(360 * Math.cos(lat * D) / 2.1);
+      for (let k = 0; k < n; k++) { const lon = -180 + (k + 0.5) * 360 / n; if (isLand(lon, lat)) out.push(...unit([lon, lat])); }
+    }
+    return new Float32Array(out);
+  }
+  function arc(to, i) {  // the great circle from home, lifted off the ground in the middle
+    const a = unit(HOME), b = unit(to.at), w = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+    if (w < 2.5 * D) return null;
+    const pts = [];
+    for (let k = 0; k <= 48; k++) {
+      const t = k / 48, s1 = Math.sin((1 - t) * w) / Math.sin(w), s2 = Math.sin(t * w) / Math.sin(w), lift = 1 + (0.08 + w * 0.2) * Math.sin(Math.PI * t);
+      pts.push([(a[0] * s1 + b[0] * s2) * lift, (a[1] * s1 + b[1] * s2) * lift, (a[2] * s1 + b[2] * s2) * lift]);
+    }
+    return {pts, b, phase: (i * 0.29) % 1, speed: 0.00016 + (i % 4) * 0.00003, name: to.name, n: to.n, label: i < 5};
+  }
+  function stars() {
+    if ($("sky").childElementCount) return;
+    let html = "";
+    for (let i = 0; i < 120; i++) {
+      const size = Math.random() < 0.1 ? 2.4 : Math.random() < 0.45 ? 1.6 : 1.1;
+      html += `<i style="left:${(Math.random() * 100).toFixed(2)}%;top:${(Math.random() * 100).toFixed(2)}%;width:${size}px;height:${size}px;--d:${(2.5 + Math.random() * 4).toFixed(1)}s;--delay:-${(Math.random() * 6).toFixed(1)}s"></i>`;
+    }
+    $("sky").innerHTML = html;
+  }
+  function draw(now) {
+    const c = $("globe"), w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    if (w !== W || h !== H) { W = w; H = h; c.width = w * dpr; c.height = h * dpr; }
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const R = Math.min(W * 0.42, H * 0.46), cx = W * 0.57, cy = H * 0.5;
+    const cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(TILT), st = Math.sin(TILT);
+    const P = (x, y, z) => { const tx = x * cr + z * sr, tz = z * cr - x * sr, ty = y * ct - tz * st; return [cx + tx * R, cy - ty * R, y * st + tz * ct, tx, ty]; };
+    const seen = (q) => q[2] > 0 || q[3] * q[3] + q[4] * q[4] > 1;  // in front, or out past the edge of the globe
+
+    // the orbit ring, tilted; its far half goes behind the planet
+    const ring = [], ang = (a) => { const x = Math.cos(a) * 1.34, z = Math.sin(a) * 1.34, y = -z * 0.3, b = -0.2;
+      return [cx + (x * Math.cos(b) - y * Math.sin(b)) * R, cy - (x * Math.sin(b) + y * Math.cos(b)) * R, z]; };
+    for (let k = 0; k <= 120; k++) ring.push(ang(k / 120 * 2 * Math.PI));
+    const ringPart = (front) => { g.beginPath(); for (let k = 1; k < ring.length; k++) if ((ring[k][2] >= 0) === front) { g.moveTo(ring[k - 1][0], ring[k - 1][1]); g.lineTo(ring[k][0], ring[k][1]); } g.stroke(); };
+    g.lineWidth = 1; g.strokeStyle = "rgba(165,180,252,.18)"; ringPart(false);
+
+    // glow, sphere, rim
+    let grad = g.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.5);
+    grad.addColorStop(0, "rgba(96,140,255,.32)"); grad.addColorStop(1, "rgba(96,140,255,0)");
+    g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, R * 1.5, 0, 7); g.fill();
+    grad = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+    grad.addColorStop(0, "#1f3f94"); grad.addColorStop(0.65, "#0c1c4c"); grad.addColorStop(1, "#060f2c");
+    g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+    g.strokeStyle = "rgba(147,197,253,.35)"; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+
+    // land, brighter towards you
+    g.fillStyle = "#9cc8ff";
+    for (let i = 0; i < dots.length; i += 3) {
+      const q = P(dots[i], dots[i + 1], dots[i + 2]);
+      if (q[2] <= 0) continue;
+      const s = 0.9 + 1.5 * q[2];
+      g.globalAlpha = 0.18 + 0.82 * q[2]; g.fillRect(q[0] - s / 2, q[1] - s / 2, s, s);
+    }
+    g.globalAlpha = 1;
+
+    // applications in flight: a faint path, a bright tail, a comet head, a ripple where it lands
+    const labels = [], placed = [];
+    for (const A of arcs) {
+      const q = A.pts.map((v) => P(v[0], v[1], v[2])), n = q.length - 1;
+      g.lineWidth = 1; g.strokeStyle = "rgba(167,139,250,.2)"; g.beginPath();
+      for (let k = 1; k <= n; k++) if (seen(q[k]) && seen(q[k - 1])) { g.moveTo(q[k - 1][0], q[k - 1][1]); g.lineTo(q[k][0], q[k][1]); }
+      g.stroke();
+      const t = (now * A.speed / 10 + A.phase) % 1.4, head = Math.min(1, t) * n, tail = Math.max(0, head - n * 0.3);
+      for (let k = Math.max(1, Math.ceil(tail)); k <= head; k++) {
+        if (!seen(q[k]) || !seen(q[k - 1])) continue;
+        g.strokeStyle = `rgba(216,180,254,${(0.15 + 0.85 * (k - tail) / (head - tail + 1e-6)).toFixed(2)})`; g.lineWidth = 1.8;
+        g.beginPath(); g.moveTo(q[k - 1][0], q[k - 1][1]); g.lineTo(q[k][0], q[k][1]); g.stroke();
+      }
+      const end = P(A.b[0], A.b[1], A.b[2]);
+      if (t < 1) {
+        const k = Math.floor(head), f = head - k, a = q[k], b = q[Math.min(n, k + 1)];
+        if (seen(a)) {  // a little envelope: one application on its way
+          const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+          g.fillStyle = "#fff"; g.shadowColor = "#c4b5fd"; g.shadowBlur = 12; g.fillRect(x - 4, y - 2.75, 8, 5.5); g.shadowBlur = 0;
+          g.strokeStyle = "#7c3aed"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - 4, y - 2.75); g.lineTo(x, y + 0.6); g.lineTo(x + 4, y - 2.75); g.stroke();
+        }
+      } else if (end[2] > 0) {
+        const r = (t - 1) / 0.4;
+        g.strokeStyle = `rgba(196,181,253,${(1 - r).toFixed(2)})`; g.lineWidth = 1.4; g.beginPath(); g.arc(end[0], end[1], 2 + r * 11, 0, 7); g.stroke();
+      }
+      if (end[2] > 0) { g.fillStyle = "#c4b5fd"; g.beginPath(); g.arc(end[0], end[1], 1.8, 0, 7); g.fill(); }
+      if (A.label && end[2] > 0.2) labels.push({x: end[0], y: end[1], text: `${A.name} · ${A.n}`, a: Math.min(1, (end[2] - 0.2) * 3)});
+    }
+
+    // home: Noida, with a slow pulse
+    const home = P(...unit(HOME));
+    if (home[2] > 0) {
+      const r = (now / 1600) % 1;
+      g.strokeStyle = `rgba(251,191,36,${(1 - r).toFixed(2)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(home[0], home[1], 3 + r * 12, 0, 7); g.stroke();
+      g.fillStyle = "#fbbf24"; g.shadowColor = "#fbbf24"; g.shadowBlur = 10; g.beginPath(); g.arc(home[0], home[1], 3.2, 0, 7); g.fill(); g.shadowBlur = 0;
+      g.font = "600 11px Inter, system-ui, sans-serif"; g.fillStyle = "rgba(253,230,138,.95)"; g.fillText("You", home[0] + 8, home[1] - 7);
+      placed.push([home[0] - 6, home[1] - 18, home[0] + 34, home[1] + 6]);
+    }
+    g.font = "500 10.5px Inter, system-ui, sans-serif";
+    for (const L of labels) {  // to the right of the dot, else to the left, else not at all
+      const w = g.measureText(L.text).width;
+      for (const x of [L.x + 7, L.x - 7 - w]) {
+        const r = [x - 3, L.y - 8, x + w + 3, L.y + 6];
+        if (placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+        placed.push(r); g.fillStyle = `rgba(221,214,254,${L.a.toFixed(2)})`; g.fillText(L.text, x, L.y + 3.5); break;
+      }
+    }
+
+    // the near half of the ring, and a satellite on it
+    g.lineWidth = 1; g.strokeStyle = "rgba(165,180,252,.3)"; ringPart(true);
+    const sat = ang(now * 0.00022);
+    const hidden = sat[2] < 0 && (sat[0] - cx) ** 2 + (sat[1] - cy) ** 2 < R * R;
+    if (!hidden) {
+      g.fillStyle = "#93c5fd"; g.fillRect(sat[0] - 9, sat[1] - 1.5, 6, 3); g.fillRect(sat[0] + 3, sat[1] - 1.5, 6, 3);
+      g.fillStyle = "#fff"; g.shadowColor = "#fff"; g.shadowBlur = 8; g.fillRect(sat[0] - 2.5, sat[1] - 2.5, 5, 5); g.shadowBlur = 0;
+      const ping = (now / 2400) % 1;  // scanning for new hiring posts
+      g.strokeStyle = `rgba(147,197,253,${(0.7 * (1 - ping)).toFixed(2)})`; g.lineWidth = 1; g.beginPath(); g.arc(sat[0], sat[1], 4 + ping * 16, 0, 7); g.stroke();
+    }
+  }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (!drag) clock += Math.min(64, now - (last || now));  // the sway waits while you drag
+    rot = base + SWAY * Math.sin(clock / PERIOD * 2 * Math.PI);
+    last = now; draw(now);
+  }
+  function wire() {  // drag the globe to spin it
+    const c = $("globe");
+    c.addEventListener("pointerdown", (e) => { drag = {x: e.clientX, base}; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; });
+    c.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      base = drag.base + (e.clientX - drag.x) * 0.008; rot = base + SWAY * Math.sin(clock / PERIOD * 2 * Math.PI);
+      if (reduce) draw(performance.now());
+    });
+    const up = () => { drag = null; c.style.cursor = ""; };
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+  }
+  return {
+    start(targets) {
+      if (!dots) dots = build();
+      if (!wired) { wire(); wired = true; }
+      const k = targets.map((t) => t.name + t.n).join("|");
+      if (k !== key) { key = k; arcs = targets.map(arc).filter(Boolean); }
+      stars();
+      if (reduce) draw(performance.now());
+      else if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
+    },
+    stop() { if (raf) cancelAnimationFrame(raf); raf = 0; },
+  };
+})();
+
+// Where your applications went: the cities named in their locations (remote jobs name none, so they get no arc)
+const ALIAS = {bangalore: "Bengaluru", gurgaon: "Gurugram"};
+function targetsOf(sent) {
+  const out = new Map();
+  for (const r of sent) {
+    const loc = (r.location || "").toLowerCase(), hit = new Set();
+    for (const [name, at] of Object.entries(CITY)) if (loc.includes(name)) hit.add(at.join());
+    for (const k of hit) {
+      const name = Object.keys(CITY).find((n) => CITY[n].join() === k);
+      const t = out.get(k) || {at: CITY[name], name: ALIAS[name] || name.replace(/\b\w/g, (ch) => ch.toUpperCase()), n: 0};
+      t.n++; out.set(k, t);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.n - a.n).slice(0, 14);
+}
+
+// ---- Overview: the numbers, what needs you, what runs by itself ----
+async function renderOverview(s) {
   const c = s.counts;
   const figs = [
     ["review", c.review || 0, "to review"],
     ["approved", c.approved || 0, s.schedule.send ? `approved, out at ${s.schedule.send}` : "approved"],
+    ["apply", c.apply || 0, "to apply on a site"],
     ["history", c.history || 0, "companies emailed"],
-    ["history", c.replied || 0, "replies"],
+    ["history", c.replied || 0, c.replied === 1 ? "reply" : "replies"],
     ["history", s.daily_limit ? `${s.sent_today}/${s.daily_limit}` : `${s.sent_today}`, "sent today"],
   ];
-  $("figs").innerHTML = figs.map(([v, n, label], i) =>
-    `<button class="fig ${v === view && i < 3 ? "on" : ""}" data-view="${v}"><b>${esc(n)}</b><span>${esc(label)}</span></button>`).join("");
+  const lead = c.review ? 0 : c.apply ? 2 : c.approved ? 1 : -1;  // the tile that needs you first
+  $("figs").innerHTML = figs.map(([p, n, label], i) =>
+    `<a class="fig ${i === lead ? "feature" : i < 3 && n ? "hot" : ""}" href="/${p}" data-nav="${p}"><b>${esc(n)}</b><span>${esc(label)}</span></a>`).join("");
+
+  const [sites, sent, trend] = await Promise.all([api("/api/hiring-sites").catch(() => []), api("/api/history").catch(() => []), api("/api/trends").catch(() => null)]);
+  const mark = (r) => r.outcome === "replied" ? '<span class="pill approved">replied</span>' : r.outcome === "bounced" ? '<span class="pill failed">bounced</span>'
+    : r.outcome === "applied_on_site" || r.kind === "note" ? '<span class="pill">applied</span>' : r.kind === "followup" ? '<span class="pill">follow-up</span>' : "";
+  $("recent").innerHTML = sent.length ? sent.slice(0, 7).map((r) => `<li><span class="who"><b>${esc(r.company || "Unknown")}</b> <span>· ${esc(r.role || "")}</span></span>${mark(r)}
+    <time>${esc(new Date(r.sent_at).toLocaleDateString("en-IN", {day: "numeric", month: "short"}))}</time></li>`).join("")
+    : '<li class="muted">Nothing sent yet.</li>';
+
+  // the scene: greeting, one line on where things stand, the next thing to do
+  const sch0 = s.schedule;
+  const next = c.review ? ["review", `Review ${plural(c.review, "email", "emails")}`] : c.apply ? ["apply", `Apply to ${plural(c.apply, "job", "jobs")}`]
+             : c.approved ? ["approved", `See ${plural(c.approved, "approved email", "approved emails")}`] : ["find", "Find jobs"];
+  $("heroEyebrow").textContent = `Mission control · ${new Date().toLocaleDateString("en-IN", {weekday: "long", day: "numeric", month: "long"})}`;
+  $("heroTitle").textContent = PAGES[""][0]();
+  $("heroLine").textContent = `Your applications are in orbit: ${plural(c.history || 0, "company", "companies")} emailed so far, ${plural(c.replied || 0, "reply", "replies")} back.` +
+    (sch0.night ? ` The next scan of LinkedIn and the job boards is at ${sch0.night}.` : "");
+  $("heroCta").innerHTML = link(next[0], `${esc(next[1])} →`, "btn glow") + (next[0] === "find" ? link("history", "History", "btn glass") : link("find", "Find jobs", "btn glass"));
+  const [dot, live] = s.dry_run ? ["dry", "Dry run"] : s.gmail_ready ? ["", "Live · Gmail connected"] : ["off", "Gmail not connected"];
+  $("heroChips").innerHTML = [`<span><i class="${dot}"></i>${esc(live)}</span>`, sch0.night && `<span>Next scan ${esc(sch0.night)}</span>`,
+    sch0.send && `<span>Next send ${esc(sch0.send)}</span>`, `<span>${esc(s.daily_limit ? `${s.sent_today}/${s.daily_limit}` : s.sent_today)} sent today</span>`].filter(Boolean).join("");
+  space.start(targetsOf(sent));
+  if (trend && trend.skills.length) {  // written twice so the loop has no seam; redrawn only when it changes, so it never jumps
+    const chips = trend.skills.map((x) => `<span title="${x.have ? "In your profile" : "Not in your profile"}">${esc(x.skill)} <em>${x.share}%</em>${x.have ? "<i>✓</i>" : ""}</span>`).join("");
+    if ($("trend").dataset.sig !== chips) { $("trend").dataset.sig = chips; $("trend").innerHTML = chips + chips; }
+    $("ticker").title = `Share of the ${trend.posts} job posts you collected that ask for each skill. ✓ = it is in your profile.`;
+    $("ticker").hidden = false;
+  }
+  const logins = sites.filter((x) => x.logged_in !== true);
+  const lc = s.last_collect;
+  const todo = [
+    !s.dry_run && !s.gmail_ready && ["bad", "Gmail is not connected: put the App Password in .env, then run job-outreach restart.", ""],
+    lc && !lc.ok && ["bad", `The last LinkedIn read failed: ${lc.text}`, link("find", "Find jobs")],
+    c.review && ["", `${plural(c.review, "email is", "emails are")} written and waiting for your OK.`, link("review", "Review")],
+    c.apply && ["", `${plural(c.apply, "job", "jobs")} to apply on the site, each with a note ready to paste.`, link("apply", "Apply")],
+    c.approved && ["", `${plural(c.approved, "approved email goes", "approved emails go")} out at ${s.schedule.send || "the next send"}.`, link("approved", "See them")],
+    logins.length && ["", `Log in to ${logins.map((x) => x.name).join(", ")} in Brave.`, link("sites", "Hiring sites")],
+  ].filter(Boolean);
+  $("todo").innerHTML = todo.length
+    ? todo.map(([cls, text, btn]) => `<li class="${cls}"><span class="grow">${esc(text)}</span>${btn}</li>`).join("")
+    : `<li class="done">Nothing needs you right now. ${s.schedule.night ? `The next read is at ${esc(s.schedule.night)}.` : ""}</li>`;
 
   const sch = s.schedule;
   const steps = [
     [sch.night || "off", sch.night ? `Claude reads ${readers(s)} (posts with an HR email), then YC, Wellfound and Hacker News, and writes an email, or a note to paste when you apply on the site.` : "The night job is not installed: run scripts/schedule.sh install."],
-    ...(sch.night ? [[sch.limit_retry, "Only if your Claude limit was used up at " + sch.night + ": it tries once more."]] : []),
+    ...(sch.night ? [[sch.limit_retry, `Only if your Claude limit was used up at ${sch.night}: it tries once more.`]] : []),
     ["", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings is approved by itself; the rest waits in To review.` : "Every email waits for you in To review."],
     [sch.send || "off", sch.send ? (s.gmail_ready ? "Approved emails go out from your Gmail, 20 s apart." : "Approved emails go out once the Gmail App Password is in .env.") : "The send job is not installed."],
     [`+${s.followup_days} d`, "No reply? A short follow-up in the same thread."],
   ];
   $("autopilot").innerHTML = steps.map(([t, text]) => `<li><b>${esc(t)}</b><span>${esc(text)}</span></li>`).join("");
-  const lc = s.last_collect;
-  $("lastCollect").innerHTML = lc ? `Last collect (LinkedIn, X) ${esc(when(lc.at))}: <span style="color:${lc.ok ? "inherit" : "var(--bad)"}">${esc(lc.text)}</span>`
-                                  : "No LinkedIn collect yet.";
-  $("sources").innerHTML = s.sources.used.map((x) => {
-    const nums = [[x.jobs, x.jobs === 1 ? "job" : "jobs"], [x.emailed, "emailed"], [x.applied, "applied on site"], [x.to_apply, "to apply"]]
-      .filter(([n], i) => n || i === 0).map(([n, w]) => `${n} ${w}`).join(" · ");
-    return `<li><span class="name"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>
-      <span class="tag ${x.how}">${x.how === "email" ? "sends email" : "apply on site"}</span>${x.on ? "" : '<span class="off">off</span>'}</span>
-      <span class="about">${esc(x.about)}</span><span class="nums">${esc(nums)}</span>${lastRun(s, x.key)}</li>`;
-  }).join("");
-  function lastRun(s, key) {
+  const lb = s.last_boards;
+  const added = lb && lb.sites ? Object.values(lb.sites).reduce((n, r) => n + (r.added || 0), 0) : 0;
+  $("runs").innerHTML = [
+    lc ? `<span>Last LinkedIn read ${esc(when(lc.at))}: <span class="${lc.ok ? "" : "bad"}">${esc(lc.text)}</span></span>` : "<span>No LinkedIn read yet.</span>",
+    lb ? `<span>Last job boards run ${esc(when(lb.at))}: ${lb.sites ? (added ? `${plural(added, "new job", "new jobs")}` : "nothing new") : esc(lb.text)}. ${link("find", "Details", "")}</span>` : "",
+  ].join("");
+}
+
+// ---- Find jobs: where jobs come from, and what each source gave last time ----
+function renderFind(s) {
+  const lastRun = (key) => {
     const from = [s.last_boards, s.last_collect].find((x) => x && x.sites && x.sites[key]);
     if (!from) return "";
     const r = from.sites[key], bad = r.error || r.ok === false;
-    return `<span class="last${bad ? " bad" : ""}">Last run ${esc(when(from.at))}: ${esc(r.text.replace(/^[^:]+: /, ""))}</span>`;
-  }
+    return `<p class="last${bad ? " bad" : ""}">Last run ${esc(when(from.at))}: ${esc(r.text.replace(/^[^:]+: /, ""))}</p>`;
+  };
+  $("sources").innerHTML = s.sources.used.map((x) => {
+    const nums = [[x.jobs, x.jobs === 1 ? "job" : "jobs"], [x.emailed, "emailed"], [x.applied, "applied on site"], [x.to_apply, "to apply"]]
+      .filter(([n], i) => n || i === 0).map(([n, w]) => `${n} ${w}`).join(" · ");
+    return `<div class="site">
+      <div class="row"><a class="name grow" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>
+        ${x.on ? "" : '<span class="tag off">off</span>'}<span class="tag ${x.how}">${x.how === "email" ? "sends email" : "apply on site"}</span></div>
+      <p class="how">${esc(x.about)}</p><p class="nums">${esc(nums)}</p>${lastRun(x.key)}</div>`;
+  }).join("");
   $("sourcesLater").innerHTML = s.sources.later.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join("");
-  const lb = s.last_boards;
-  if (lb) {
-    const added = Object.values(lb.sites || {}).reduce((n, r) => n + (r.added || 0), 0);
-    $("lastCollect").innerHTML += `<br>Last job boards run ${esc(when(lb.at))}: ` +
-      (lb.sites ? `${added ? `${added} new job(s)` : "nothing new"}, each site's result is under Sources` : esc(lb.text));
-  }
-  $("limits").textContent = `${s.daily_limit ? `At most ${s.daily_limit} emails a day` : "No daily cap of your own (Gmail allows about 500 a day)"}; an HR address is emailed once per ${s.same_hr_cooldown_days} days, and the same company + role once per ${s.same_job_cooldown_days ?? 7} days, even if another recruiter posts it.`;
+}
+
+// ---- Settings: how the app runs (from .env), and the resumes ----
+function renderSettings(s) {
+  const sch = s.schedule;
+  const rows = [
+    ["Sending", s.dry_run ? "Dry run: emails are written as test .eml files, nothing is sent" : "Live: emails go out from your Gmail"],
+    ["Gmail", s.gmail_ready ? "Connected" : "Not connected: put the App Password in .env"],
+    ["Claude", `Scores jobs with ${s.score_model}; writes emails and notes with ${s.model.replace(/^claude /, "")}`],
+    ["Schedule", sch.night ? `Reads at ${sch.night} (once more at ${sch.limit_retry} if your Claude limit ran out); sends at ${sch.send || "off"}` : "Not installed: run scripts/schedule.sh install"],
+    ["Read gap", s.collect_min_gap_hours ? `LinkedIn and the job boards are read at most once every ${s.collect_min_gap_hours} hours` : "Off: every click reads again"],
+    ["Writes for", `Jobs with fit ${s.min_fit_score}+`],
+    ["Auto-approve", s.auto_approve_min_fit ? `Fit ${s.auto_approve_min_fit}+ with no warnings` : "Off: you approve every email"],
+    ["Daily limit", `${s.daily_limit ? `${s.daily_limit} emails` : "None of your own"} (Gmail allows about 500)`],
+    ["Repeats", `The same HR once per ${s.same_hr_cooldown_days} days; the same company + role once per ${s.same_job_cooldown_days ?? 7} days`],
+    ["Follow-up", `After ${s.followup_days} days with no reply, in the same thread`],
+  ];
+  $("kv").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 }
 
 function renderTools(s) {
@@ -353,16 +801,13 @@ function renderTools(s) {
 async function refresh(force = false) {
   state = await api("/api/state");
   const s = state;
-  if (!view) {  // first visit with no #tab: open where the work is
-    view = s.counts.review ? "review" : s.counts.approved ? "approved" : s.counts.history ? "history" : "review";
-    history.replaceState(null, "", "#" + view);
-  }
-  renderHeader(s);
+  renderNav(s);
   renderTools(s);
-  $("tabs").innerHTML = VIEWS.map(([v, name]) =>
-    `<button class="tab ${v === view ? "on" : ""}" data-view="${v}">${name}${v !== "all" && v !== "sites" ? `<small>${s.counts[v] || 0}</small>` : ""}</button>`).join("");
-  renderResumes();
-  await loadLeads(force);
+  showPage(s);
+  if (page === "") await renderOverview(s);
+  else if (page === "find") renderFind(s);
+  else if (page === "settings") { renderSettings(s); renderResumes(); }
+  else await loadLeads(force);
 }
 
 function renderResumes() {
@@ -446,24 +891,24 @@ function card(l) {
 }
 
 const EMPTY = {
-  review: ["Nothing to review", "New posts arrive with the night run, or click Collect posts."],
+  review: ["Nothing to review", `New posts arrive with the night run, or from ${link("find", "Find jobs", "")}.`],
   approved: ["Nothing approved", "Approve emails in To review; they go out at the next send."],
   skipped: ["Nothing skipped", "Jobs you skip land here, and never come back on their own."],
   apply: ["Nothing to apply to on a site", "YC and Wellfound jobs that match you land here each night (they show no email): open the job, paste the note, click Mark applied."],
-  all: ["No jobs yet", "Click Collect posts, or add a post by hand."],
+  all: ["No jobs yet", `Collect some on ${link("find", "Find jobs", "")}, or add a post by hand there.`],
 };
 
 async function loadLeads(force) {
-  if (view === "history") return loadHistory();
-  if (view === "sites") return loadSites(force);
-  const leads = await api(`/api/leads?view=${view}`);
+  if (page === "history") return loadHistory();
+  if (page === "sites") return loadSites(force);
+  const leads = await api(`/api/leads?view=${page}`);
   // redraw only when something changed, so a 3 s poll never moves the page under you
-  const sig = view + JSON.stringify(leads.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
+  const sig = page + JSON.stringify(leads.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
   if (!force && sig === lastSig && $("list").firstElementChild) return;
   lastSig = sig;
-  const [title, text] = EMPTY[view] || EMPTY.all;
-  const skipped = view === "review" && state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
-  $("list").innerHTML = leads.length ? (view === "review" ? bulkBar(leads) : "") + leads.map(card).join("")
+  const [title, text] = EMPTY[page] || EMPTY.all;
+  const skipped = page === "review" && state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
+  $("list").innerHTML = leads.length ? (page === "review" ? bulkBar(leads) : "") + `<div class="cards">${leads.map(card).join("")}</div>`
                                      : `<div class="empty"><b>${title}</b>${text}${skipped}</div>`;
 }
 
@@ -554,8 +999,7 @@ async function loadSites(force) {
   const login = todo.length ? `<div class="bulk"><b>Log in to ${todo.length === 1 ? "this one" : `these ${todo.length}`} in Brave:</b>
     ${todo.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${x.logged_in === null ? " (could not check it)" : ""}`).join(", ")}.
     Then click <b>I've logged in</b> on its card.</div>` : "";
-  $("list").innerHTML = login + `<p class="small muted" style="margin:0 0 12px">The ${sites.length} platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked <b>Automatic</b>; on the rest you apply yourself.</p>
-    <div class="sites">${sites.map((x) => `
+  $("list").innerHTML = login + `<div class="sites">${sites.map((x) => `
     <div class="site">
       <div class="row"><span class="rank">${x.rank}</span><b class="grow">${esc(x.name)}</b>${status(x)}</div>
       <p>${esc(x.why)}</p>
@@ -570,16 +1014,19 @@ async function loadSites(force) {
 }
 
 // ---- events (one listener per area, like event delegation in any vanilla JS app) ----
-const goTo = (v) => v === view ? refresh(true) : (location.hash = v);
-$("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
+document.addEventListener("click", (e) => {  // a link to a page of the app opens it in place, no reload
+  const a = e.target.closest("a[data-nav]");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault(); go(a.dataset.nav);
+});
+window.addEventListener("popstate", () => { page = fromPath(); lastSig = ""; $("list").replaceChildren(); refresh(true).catch((e) => say(e.message, true)); });
+window.addEventListener("focus", () => refresh().catch(() => {}));  // back from a job site: show what changed
 $("list").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-login]");
   if (!b) return;
   await post(`/api/hiring-sites/${b.dataset.login}/login?logged_in=true`);
   loadSites(true);
 });
-$("figs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) goTo(b.dataset.view); });
-window.addEventListener("hashchange", () => { view = fromHash() || "review"; lastSig = ""; refresh(true); });
 
 $("list").addEventListener("input", (e) => {  // remember what you type, so no redraw loses it
   const cardEl = e.target.closest(".card"); if (!cardEl || !e.target.dataset.f) return;
@@ -717,14 +1164,13 @@ $("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {
   say(`Drafted ${r.drafted} follow-up(s) for emails sent ${state.followup_days}+ days ago with no reply. ${r.replies.message || ""}`);
 });
 
-const showTheme = () => { $("theme").textContent = document.documentElement.dataset.theme === "dark" ? "☀ Light" : "☾ Dark"; };
+const showTheme = () => { const dark = document.documentElement.dataset.theme === "dark"; $("theme").textContent = dark ? "☀" : "☾"; $("theme").title = dark ? "Light mode" : "Dark mode"; };
 $("theme").onclick = () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next; localStorage.setItem("theme", next); showTheme();
 };
 showTheme();
 
-$("btnRefresh").onclick = (e) => run(e.target, "↻", async () => {});
 refresh(true).catch((e) => say(e.message, true));
 }
 </script>
