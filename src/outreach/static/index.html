@@ -287,6 +287,7 @@ button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
 .hist tr.b td{background:var(--panel)}
 .hist tr.b pre{white-space:pre-wrap;font:14px/1.6 var(--sans);margin:0}
 .hist .sub{font-size:13px;color:var(--muted)}
+.hist .pill{white-space:normal;display:inline-block;line-height:1.4}
 
 /* source and hiring-site cards */
 .sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
@@ -1236,15 +1237,29 @@ $("list").addEventListener("click", async (e) => {
   await refresh(true);
 });
 
+// Status filter: works on the rows already loaded, so it never calls Claude or Gmail
+const HIST_FILTERS = [["all", "All", () => true],
+  ["waiting", "Waiting", (r) => r.outcome === "waiting" && r.kind === "first"],
+  ["due", "Follow-up due", (r) => r.outcome === "waiting" && r.kind === "first" && r.followup_due <= today()],
+  ["followed", "Followed up", (r) => r.outcome === "followed_up" || r.kind === "followup"],
+  ["replied", "Replied", (r) => r.outcome === "replied"],
+  ["bounced", "Bounced", (r) => r.outcome === "bounced"],
+  ["site", "Applied on site", (r) => r.outcome === "applied_on_site"]];
+let histFilter = "all";
 async function loadHistory() {
   sentRows = await api("/api/history");
   if (!$("histSearch")) {  // build the frame once, so typing in the search box survives the refreshes
     lastSig = "";
     $("list").innerHTML = `
+      <div class="chips2" id="histFilters"></div>
       <div class="row" style="margin-bottom:12px"><input id="histSearch" class="grow" placeholder="Search company, role, HR name or email" aria-label="Search history"><span id="histCount" class="small muted"></span></div>
-      <div class="hist-wrap"><table class="hist"><colgroup><col style="width:96px"><col><col style="width:24%"><col style="width:72px"><col style="width:120px"><col style="width:130px"></colgroup>
+      <div class="hist-wrap"><table class="hist"><colgroup><col style="width:96px"><col><col style="width:24%"><col style="width:84px"><col style="width:110px"><col style="width:150px"></colgroup>
       <thead><tr><th>Sent</th><th>Company · role</th><th>To</th><th>Email</th><th>Resume</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table></div>`;
     $("histSearch").addEventListener("input", renderHistory);
+    $("histFilters").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-hfilter]"); if (!b) return;
+      histFilter = b.dataset.hfilter; renderHistory();
+    });
   }
   renderHistory();
 }
@@ -1261,7 +1276,12 @@ function outcome(r) {
 
 function renderHistory() {
   const q = $("histSearch").value.trim().toLowerCase();
-  const rows = sentRows.filter((r) => !q || [r.company, r.role, r.hr_name, r.hr_email].some((x) => (x || "").toLowerCase().includes(q)));
+  const test = (HIST_FILTERS.find((f) => f[0] === histFilter) || HIST_FILTERS[0])[2];
+  $("histFilters").innerHTML = HIST_FILTERS.map(([k, label, t]) => {
+    const n = sentRows.filter(t).length;
+    return k === "all" || n || k === histFilter ? `<button class="${k === histFilter ? "on" : ""}" data-hfilter="${k}">${label} · ${n}</button>` : "";
+  }).join("");
+  const rows = sentRows.filter((r) => test(r) && (!q || [r.company, r.role, r.hr_name, r.hr_email].some((x) => (x || "").toLowerCase().includes(q))));
   const companies = new Set(sentRows.map((r) => (r.company || "").toLowerCase())).size;
   $("histCount").textContent = sentRows.length ? `${sentRows.length} email(s) to ${companies} compan${companies === 1 ? "y" : "ies"}` : "";
   $("histBody").innerHTML = rows.length ? rows.map((r) => `
@@ -1276,7 +1296,7 @@ function renderHistory() {
     <tr class="b" data-for="${r.id}" ${openRows.has(r.id) ? "" : "hidden"}><td colspan="6">
       <div class="sub" style="margin-bottom:6px">Subject: <b>${esc(r.subject)}</b>${r.post_url ? ` · <a href="${esc(r.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}</div>
       <pre>${esc(r.body)}</pre></td></tr>`).join("")
-    : `<tr><td colspan="6" class="empty">${sentRows.length ? "No email matches that search." : "<b>No email sent yet</b>Every email that goes out shows up here: who, which company and role, and what happened after."}</td></tr>`;
+    : `<tr><td colspan="6" class="empty">${sentRows.length ? (histFilter === "all" ? "No email matches that search." : "No email has this status" + (q ? " and matches that search." : ".")) : "<b>No email sent yet</b>Every email that goes out shows up here: who, which company and role, and what happened after."}</td></tr>`;
 }
 
 // The sites Claude reads in Brave at night (X is off unless BROWSER_SITES has it)
