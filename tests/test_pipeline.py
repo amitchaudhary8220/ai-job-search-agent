@@ -902,3 +902,23 @@ def test_cutshort_reads_matching_jobs(monkeypatch):
     assert posts[1]["location"] == "Remote (India)" and posts[0]["experience"] == "3-5 years"
     assert "Skills: Node.js, MongoDB" in posts[0]["post_text"] and "Build APIs in Node.js." in posts[0]["post_text"]
     assert posts[0]["apply_url"] == "https://cutshort.io/job/1" and not posts[0].get("hr_email")
+
+
+def test_collect_button_reads_linkedin_again_after_an_hour(monkeypatch):
+    from datetime import datetime, timedelta
+    from outreach.app import app
+    monkeypatch.setattr(settings, "browser_sites", "linkedin")
+    monkeypatch.setattr(settings, "collect_min_gap_hours", 12)
+    monkeypatch.setattr(settings, "collect_manual_gap_hours", 1)
+    reads = []
+    monkeypatch.setattr(collector, "_read_site", lambda site, r, m: (reads.append(site), ([], "log"))[1])
+    ago = lambda h: json.dumps({"linkedin": (datetime.now() - timedelta(hours=h)).isoformat(timespec="seconds")})  # noqa: E731
+    with TestClient(app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000)) as http:
+        collector._reads_file().write_text(ago(0.5))
+        r = http.post("/api/collect").json()                       # 30 min ago: still skipped
+        assert r["skipped"] and reads == []
+        collector._reads_file().write_text(ago(2))
+        assert http.post("/api/collect").json() == {"started": True}   # 2 h ago: your click reads again
+    assert reads == ["linkedin"]
+    collector._reads_file().write_text(ago(2))
+    assert collector.collect("24h")["skipped"]                     # the night run keeps its 12 h gap

@@ -73,6 +73,7 @@ class Settings:
     # A site read with Claude in the last N hours is not read again (it would only spend tokens on posts
     # already seen). 0 turns this off. "Read anyway" on the page, or --force, skips the check.
     collect_min_gap_hours: int = field(default_factory=lambda: _int("COLLECT_MIN_GAP_HOURS", 12))
+    collect_manual_gap_hours: int = field(default_factory=lambda: _int("COLLECT_MANUAL_GAP_HOURS", 1))  # Collect button
     # The scheduled night job only runs inside this window (your Claude plan is idle then).
     # A run that fails (Brave closed, network) is retried every NIGHT_RETRY_MINUTES while still inside it.
     night_window: str = field(default_factory=lambda: _env("NIGHT_WINDOW", "00:00-05:00"))

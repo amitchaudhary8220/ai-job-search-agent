@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from . import collector, db, mongo_sync, pipeline
+from .config import settings
 
 
 def read_leads(path: Path) -> list[dict]:
@@ -55,7 +56,7 @@ def main(argv: list[str] | None = None) -> None:
               f"{len(result['rejected'])} rejected")
     elif args.cmd == "collect":
         result = collector.collect(args.range, sites=[x.strip() for x in args.sites.split(",") if x.strip()] or None,
-                                   force=args.force)
+                                   force=args.force, gap_hours=settings.collect_manual_gap_hours)
     elif args.cmd == "night":
         result = collector.night(args.range, force=args.force)
     elif args.cmd == "export":

@@ -212,10 +212,11 @@ def collect(background: BackgroundTasks, range: str = "auto", force: bool = Fals
     if collector.COLLECT_STATE["running"]:
         raise HTTPException(400, "already collecting")
     sites = collector.browser_sites()
-    fresh = {} if force else collector.fresh_sites(sites)
+    gap = settings.collect_manual_gap_hours  # your click: new HR posts appear during the day, so a short gap
+    fresh = {} if force else collector.fresh_sites(sites, gap_hours=gap)
     if sites and len(fresh) == len(sites):  # read recently: no Claude run, the page offers "Read anyway"
-        return {"skipped": True, "message": "; ".join(collector.skip_text(s, t) for s, t in fresh.items()) + "."}
-    background.add_task(collector.collect, range, force=force)
+        return {"skipped": True, "message": "; ".join(collector.skip_text(s, t, gap_hours=gap) for s, t in fresh.items()) + "."}
+    background.add_task(collector.collect, range, force=force, gap_hours=gap)
     return {"started": True}
 
 
