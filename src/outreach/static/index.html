@@ -1115,12 +1115,17 @@ const EMPTY = {
 // Apply on site: show one site's jobs at a time (no server call, just the loaded list)
 let siteFilter = localStorage.getItem("applySite") || "all";
 // ...and one pay band: a job counts when its stated range reaches into the band (₹10L–₹35L is in all three)
+const band = (lo, hi) => (s) => s && s.lo < hi && s.hi >= lo;   // the job's range reaches into [lo, hi)
 const PAY_BANDS = [["all", "Any salary", () => true],
-  ["25", "25 LPA+", (s) => s && s.hi >= 25],
-  ["15", "15–25 LPA", (s) => s && s.lo <= 25 && s.hi >= 15],
-  ["low", "Under 15 LPA", (s) => s && s.lo < 15],
+  ["u18", "Under 18 LPA", band(0, 18)],
+  ["18", "18–22", band(18, 22)],
+  ["22", "22–28", band(22, 28)],
+  ["28", "28–35", band(28, 35)],
+  ["35", "35–45", band(35, 45)],
+  ["45", "45+ LPA", band(45, 1e9)],
   ["none", "Not listed", (s) => !s]];
 let payFilter = localStorage.getItem("applyPay") || "all";
+if (!PAY_BANDS.some((b) => b[0] === payFilter)) payFilter = "all";   // a band from an older version
 const payTest = () => (PAY_BANDS.find((b) => b[0] === payFilter) || PAY_BANDS[0])[2];
 function payChips(leads) {
   return `<div class="chips2" id="payFilters" title="A job counts when its pay range reaches into the band">` +
