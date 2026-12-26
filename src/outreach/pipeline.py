@@ -588,6 +588,37 @@ def view_of(lead: dict) -> str:
     return {"approved": "approved", "sending": "approved", "sent": "sent"}.get(lead["email_status"], "review")
 
 
+USD_INR = 85  # rough, only to place dollar salaries in the LPA bands
+_SAL_LINE = re.compile(r"(?:Salary|Compensation):\s*([^\n]*)", re.I)
+_RUPEE = re.compile(r"₹\s*(\d+(?:\.\d+)?)\s*(cr|l|k)?", re.I)
+_DOLLAR = re.compile(r"\$\s*(\d+(?:\.\d+)?)\s*(k)?", re.I)
+_LPA = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?|l\b)|(?:up\s*to|upto|max|ctc)\s*:?\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?)", re.I)
+
+
+def salary_lpa(text: str) -> dict | None:
+    """The pay range a post states, in lakhs a year: {"lo", "hi", "text"}, or None when it gives none.
+    Job boards: their "Salary:" / "Compensation:" line (₹5L – ₹8L, $150K - $180K). Posts: "12-18 LPA", "up to 25 LPA"."""
+    text = text or ""
+    m = _SAL_LINE.search(text)
+    line = m.group(1) if m else ""
+    vals = []
+    for num, unit in _RUPEE.findall(line):
+        v = float(num)
+        vals.append(v * 100 if unit.lower() == "cr" else v / 100 if unit.lower() == "k" else v)
+    if not vals:
+        for num, k in _DOLLAR.findall(line):
+            vals.append(float(num) * (1000 if k else 1) * USD_INR / 1e5)
+    if vals:
+        shown = line.split("•")[0].replace("/ yr", "").strip()
+        return {"lo": round(min(vals), 1), "hi": round(max(vals), 1), "text": shown}
+    if not m:  # a hiring post, not a board listing
+        p = _LPA.search(text)
+        if p:
+            lo, hi = (float(p.group(1)), float(p.group(2))) if p.group(1) else (0.0, float(p.group(3)))
+            return {"lo": lo, "hi": hi, "text": p.group(0).strip()}
+    return None
+
+
 def list_leads(view: str = "review") -> list[dict]:
     with db.connect() as con:
         leads = db.leads_with_latest_email(con)
@@ -605,6 +636,7 @@ def list_leads(view: str = "review") -> list[dict]:
             text = f"{l['role'] or ''} {l['post_text'] or ''}".lower()
             asked = [(label, bool(rx.search(mine))) for label, rx in rxs if rx.search(text)]
             l["skills"] = {"have": [a for a, ok in asked if ok], "missing": [a for a, ok in asked if not ok]}
+            l["salary"] = salary_lpa(l["post_text"])
     return leads
 
 

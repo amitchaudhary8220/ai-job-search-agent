@@ -173,6 +173,7 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 /* explore */
 .chips2{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
 .chips2 button{min-height:32px;border-radius:99px;padding:0 14px;font-size:13px}
+.meta .pay{color:var(--good, #16a34a);font-weight:600}
 .chips2 .sep{width:1px;background:var(--rule);margin:0 4px}
 .chips2 button.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 .firm .kind{font-size:12px;color:var(--muted)}
@@ -1090,6 +1091,7 @@ function card(l) {
       ${l.hr_email ? `<span>${esc(l.hr_name || "")} <a href="mailto:${esc(l.hr_email)}">${esc(l.hr_email)}</a></span>` : l.hr_name ? `<span>${esc(l.hr_name)}</span>` : ""}
       ${l.source && l.source !== "linkedin" ? `<span>from ${esc(SOURCE[l.source] || l.source)}</span>` : ""}
       ${l.location ? `<span>${esc(l.location)}</span>` : ""}${l.experience ? `<span>${esc(l.experience)}</span>` : ""}
+      ${l.salary ? `<span class="pay" title="${esc(l.salary.text)}">${l.salary.text.startsWith("$") ? `${esc(l.salary.text)} (~₹${l.salary.lo}–${l.salary.hi}L)` : `₹${l.salary.lo}–${l.salary.hi} LPA`}</span>` : ""}
       ${l.posted ? `<span>posted ${esc(l.posted)}</span>` : ""}
       ${l.post_url ? `<a href="${esc(l.post_url)}" target="_blank" rel="noopener">${["yc", "wellfound", "cutshort"].includes(l.source) ? "Open job" : "Open post"}</a>` : ""}
       ${l.status === "active" && l.email_status !== "sent" ? resumeSelect(l) : l.resume_label ? `<span>resume: ${esc(l.resume_label)}</span>` : ""}
@@ -1112,6 +1114,21 @@ const EMPTY = {
 
 // Apply on site: show one site's jobs at a time (no server call, just the loaded list)
 let siteFilter = localStorage.getItem("applySite") || "all";
+// ...and one pay band: a job counts when its stated range reaches into the band (₹10L–₹35L is in all three)
+const PAY_BANDS = [["all", "Any salary", () => true],
+  ["25", "25 LPA+", (s) => s && s.hi >= 25],
+  ["15", "15–25 LPA", (s) => s && s.lo <= 25 && s.hi >= 15],
+  ["low", "Under 15 LPA", (s) => s && s.lo < 15],
+  ["none", "Not listed", (s) => !s]];
+let payFilter = localStorage.getItem("applyPay") || "all";
+const payTest = () => (PAY_BANDS.find((b) => b[0] === payFilter) || PAY_BANDS[0])[2];
+function payChips(leads) {
+  return `<div class="chips2" id="payFilters" title="A job counts when its pay range reaches into the band">` +
+    PAY_BANDS.map(([k, label, t]) => {
+      const n = leads.filter((l) => t(l.salary)).length;
+      return k === "all" || n || k === payFilter ? `<button class="${k === payFilter ? "on" : ""}" data-pay="${k}">${label} · ${n}</button>` : "";
+    }).join("") + `</div>`;
+}
 function siteChips(leads) {
   const n = {};
   leads.forEach((l) => { n[l.source] = (n[l.source] || 0) + 1; });
@@ -1127,15 +1144,18 @@ async function loadLeads(force) {
   if (page === "sites") return loadSites(force);
   const all = await api(`/api/leads?view=${page}`);
   if (page === "apply" && siteFilter !== "all" && !all.some((l) => l.source === siteFilter)) siteFilter = "all";   // that site has nothing left
-  const leads = page === "apply" && siteFilter !== "all" ? all.filter((l) => l.source === siteFilter) : all;
+  const bySite = page === "apply" && siteFilter !== "all" ? all.filter((l) => l.source === siteFilter) : all;
+  const leads = page === "apply" ? bySite.filter((l) => payTest()(l.salary)) : bySite;
   // redraw only when something changed, so a 3 s poll never moves the page under you
-  const sig = page + siteFilter + JSON.stringify(all.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
+  const sig = page + siteFilter + payFilter + JSON.stringify(all.map((l) => [l.id, l.status, l.email_id, l.email_status, l.resume_id, l.fit_score]));
   if (!force && sig === lastSig && $("list").firstElementChild) return;
   lastSig = sig;
   const [title, text] = EMPTY[page] || EMPTY.all;
   const skipped = page === "review" && state.counts.skipped ? ` ${state.counts.skipped} skipped job(s) are under Skipped.` : "";
-  $("list").innerHTML = leads.length ? (page === "review" ? bulkBar(leads) : page === "apply" ? siteChips(all) : "") + `<div class="cards">${leads.map(card).join("")}</div>`
-                                     : `<div class="empty"><b>${title}</b>${text}${skipped}</div>`;
+  const filters = page === "apply" && all.length ? siteChips(all) + payChips(bySite) : "";
+  $("list").innerHTML = leads.length ? (page === "review" ? bulkBar(leads) : filters) + `<div class="cards">${leads.map(card).join("")}</div>`
+                      : filters ? filters + `<div class="empty"><b>No job in this pay band</b>Pick another band above, or Any salary.</div>`
+                      : `<div class="empty"><b>${title}</b>${text}${skipped}</div>`;
 }
 
 // ---- To review: approve every written email at once (asks first, right in the page) ----
@@ -1239,6 +1259,8 @@ $("list").addEventListener("click", (e) => {
   replyFilter = f.dataset.rfilter; loadReplies(true);
 });
 $("list").addEventListener("click", (e) => {
+  const p = e.target.closest("[data-pay]");
+  if (p) { payFilter = p.dataset.pay; localStorage.setItem("applyPay", payFilter); return loadLeads(true); }
   const f = e.target.closest("[data-site]"); if (!f) return;
   siteFilter = f.dataset.site; localStorage.setItem("applySite", siteFilter); loadLeads(true);
 });

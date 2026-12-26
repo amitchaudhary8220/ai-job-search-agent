@@ -5,7 +5,7 @@ The job seeker is looking for: {{TARGET_ROLES}}
 Rules:
 - Work only in a tab group of your own: call tabs_context_mcp with createIfEmpty: true and use that tab. Never touch the person's other tabs.
 - Read only. Never click Like, Comment, Repost, Send, Follow, Connect, Message, Apply or Easy Apply. Never type anything into LinkedIn. Do not open people's profiles.
-- Go at a human pace. For each search: open the page once and wait a few seconds, then scroll down to load more posts, waiting 2-3 seconds after each scroll. Scroll at most 6 times per search, and stop early once that search has shown {{MAX_POSTS}} posts or no more results load.
+- Go at a human pace. For each search: open the page once and wait a few seconds, then scroll down to load more posts, waiting 2-3 seconds after each scroll. Scroll at most 6 times per search, and stop early once that search has shown {{MAX_POSTS}} posts or no more results load.{{SINCE}}
 - Read the posts with get_page_text after scrolling: it returns the full text of every loaded post, so there is no need to click "...more". Use find or read_page only to get a post's activity id.
 - If LinkedIn shows a login page, a captcha, a security check or an "unusual activity" warning, stop at once and answer only {"error": "<what you saw>"}.
 

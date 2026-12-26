@@ -7,6 +7,7 @@ anything outside that list is refused instead of waiting for a "yes" nobody is a
 """
 
 import json
+import math
 import re
 import subprocess
 import tempfile
@@ -250,8 +251,23 @@ def search_urls(range_key: str, site: str = "linkedin") -> list[str]:
     return SITES[site]["urls"](range_key)
 
 
+def since_text(site: str, now: datetime | None = None) -> str:
+    """When the site was read a few hours ago, tell Claude to stop at the posts it already saw then: on a re-read
+    during the day only the new posts get read, which saves most of the browsing tokens. An hour of margin."""
+    read_at = last_reads().get(site)
+    if not read_at:
+        return ""
+    hours = math.ceil(((now or datetime.now()) - read_at).total_seconds() / 3600) + 1
+    if hours >= 24:
+        return ""  # the 24h search covers about that anyway
+    return (f" This site was last read {hours - 1} hour(s) ago, so older posts were already collected: in each search, "
+            f"stop scrolling as soon as you reach a post older than {hours}h (LinkedIn shows ages like 45m, 3h, 1d), "
+            f"and skip posts older than that.")
+
+
 def build_prompt(range_key: str, max_posts: int, site: str = "linkedin") -> str:
     return (SITES[site]["prompt"].read_text()
+            .replace("{{SINCE}}", since_text(site))
             .replace("{{TARGET_ROLES}}", settings.target_roles)
             .replace("{{MAX_POSTS}}", str(max_posts))
             .replace("{{SEARCHES}}", "\n".join(f"- {u}" for u in search_urls(range_key, site))))

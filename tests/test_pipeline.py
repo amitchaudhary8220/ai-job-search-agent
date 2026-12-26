@@ -922,3 +922,25 @@ def test_collect_button_reads_linkedin_again_after_an_hour(monkeypatch):
     assert reads == ["linkedin"]
     collector._reads_file().write_text(ago(2))
     assert collector.collect("24h")["skipped"]                     # the night run keeps its 12 h gap
+
+
+def test_salary_ranges_are_read_from_boards_and_posts():
+    from outreach.pipeline import salary_lpa
+    assert salary_lpa("Compensation: ₹20L – ₹50L • No equity") == {"lo": 20.0, "hi": 50.0, "text": "₹20L – ₹50L"}
+    assert salary_lpa("Salary: ₹8L - ₹15L / yr\nSkills") == {"lo": 8.0, "hi": 15.0, "text": "₹8L - ₹15L"}
+    assert salary_lpa("Salary: $150K - $180K | Visa: no")["lo"] == 127.5
+    assert salary_lpa("Compensation: not given") is None and salary_lpa("Salary: Best in industry") is None
+    assert salary_lpa("Compensation: 2.0% – 10.0%") is None
+    assert salary_lpa("We're hiring a Node.js dev, 12-18 LPA, send CV")["hi"] == 18.0
+    assert salary_lpa("Backend role, CTC up to 25 LPA") == {"lo": 0.0, "hi": 25.0, "text": "up to 25 LPA"}
+
+
+def test_a_same_day_reread_stops_at_posts_already_seen():
+    from datetime import datetime, timedelta
+    assert "{{SINCE}}" not in collector.build_prompt("24h", 25) and "last read" not in collector.build_prompt("24h", 25)
+    at = lambda h: json.dumps({"linkedin": (datetime.now() - timedelta(hours=h)).isoformat(timespec="seconds")})  # noqa: E731
+    collector._reads_file().write_text(at(2.5))
+    p = collector.build_prompt("24h", 25)
+    assert "older than 4h" in p and "{{SINCE}}" not in p
+    collector._reads_file().write_text(at(30))
+    assert "older than" not in collector.build_prompt("24h", 25)   # the night read is unchanged
