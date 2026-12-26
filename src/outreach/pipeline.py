@@ -609,7 +609,7 @@ def salary_lpa(text: str) -> dict | None:
         for num, k in _DOLLAR.findall(line):
             vals.append(float(num) * (1000 if k else 1) * USD_INR / 1e5)
     if vals:
-        shown = line.split("•")[0].replace("/ yr", "").strip()
+        shown = re.split(r"[•|]", line)[0].replace("/ yr", "").strip()
         return {"lo": round(min(vals), 1), "hi": round(max(vals), 1), "text": shown}
     if not m:  # a hiring post, not a board listing
         p = _LPA.search(text)
