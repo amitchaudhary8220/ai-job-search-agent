@@ -257,7 +257,7 @@ How to fill it:
   jobs). If the profile lists the language at a basic level (e.g. "Java (core)"), you may add "I also know core Java."
   Nothing stronger.
 - 70-110 words: every sentence must earn its place. Plain text, no markdown, short paragraphs as in the base. Do NOT write a sign-off or
-  signature: it is added automatically.
+  signature: it is added automatically. End on the resume line: no closing question, no call request.
 
 Return JSON: {{"body": "..."}}"""
 
@@ -413,7 +413,7 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
             f" at {lead.get('company') or 'your company'}. I'm still keen on it, and my resume is attached again."
             f"\n\nIn short: 3+ years of backend engineering (Node.js, TypeScript, MongoDB) and hands-on GenAI work:"
             f" LLM agents with tool calling, and RAG."
-            f"\n\nWould a quick call this week work?\n\n{signature(short=True)}")
+            f"\n\n{signature(short=True)}")
 
 
 # ---------- job 4: answer an HR's reply ----------
