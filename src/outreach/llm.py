@@ -156,11 +156,13 @@ Read the post and return JSON with:
 - hr_email: where to send the application. It MUST be one of these, copied exactly: {emails}. null if none fits.
 - location, experience: as written in the post, e.g. "Bengaluru / Remote", "3-6 years"; null if not given
 - fit_score: 0-10. Judge mainly the KIND of role, not the exact framework: the job seeker wants backend roles in any
-  stack, AI / GenAI / LLM engineer roles, and backend-heavy full-stack roles. Backend and AI skills carry over between stacks.
+  stack, AI / GenAI / LLM engineer roles, applied AI / ML engineer roles, and backend-heavy full-stack roles. Backend and
+  AI skills carry over between stacks.
   8-10 = one of those roles, and the stack and years match.
   6-7 = one of those roles with a different or partly different stack (Java / Spring Boot, Go, .NET, Django, Ruby...)
-        or asking up to about 2 years more than the job seeker has. Still a match.
-  3-5 = close but not quite: pure DevOps / SRE / data engineering, ML research or model training, frontend-heavy
+        or asking up to about 2 years more than the job seeker has; or an applied AI / ML engineer role that mixes
+        LLM work with some PyTorch, transformers or fine-tuning (the job seeker is learning these). Still a match.
+  3-5 = close but not quite: pure DevOps / SRE / data engineering, ML research or ML roles needing years of model-training experience, frontend-heavy
         full-stack, or 3+ years more than the job seeker has.
   0-2 = not those kinds of roles (frontend only, mobile, QA, security, sales, design, hardware) or not a software job.
 - fit_reason: one short sentence written to the job seeker as "you" (e.g. "Backend role; they use Spring Boot and you work in Node.js, but your platform and database work carries over.")
@@ -252,6 +254,8 @@ How to fill it:
 - Never claim a skill, number, title or fact that is not in the profile or the menu, and never upgrade a
   fact with a stronger verb (led, rebuilt, redesigned, designed the platform, architected, spearheaded).
   If the post asks for something the profile lacks, leave it out.
+  Skills the profile marks as "currently learning" may only be written as learning ("I'm currently learning PyTorch and
+  model fine-tuning"), at most once, and only when the post asks for them: never as experience.
 - If the job's main stack is one the profile does not list (Spring Boot, Go, .NET, Django...), never claim it and
   never apologise for it: lead with the backend work that carries over (the platform at scale, databases, background
   jobs). If the profile lists the language at a basic level (e.g. "Java (core)"), you may add "I also know core Java."
@@ -315,6 +319,8 @@ How to fill it:
 - Never claim a skill, number, title or fact that is not in the profile or the proof-point list, and never upgrade
   a fact with a stronger verb than the profile uses (led, rebuilt, redesigned, spearheaded). If the post asks for
   something the profile lacks, leave it out.
+  Skills the profile marks as "currently learning" may only be written as learning ("I'm currently learning PyTorch and
+  model fine-tuning"), at most once, and only when the post asks for them: never as experience.
 - 50-100 words. Plain text: the bullets start with "- ", no other markdown.
 
 Return JSON: {{"body": "..."}}"""

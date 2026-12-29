@@ -65,7 +65,7 @@ class Settings:
     # What the LinkedIn collector looks for (the searches themselves are in searches.txt)
     target_roles: str = field(default_factory=lambda: _env(
         "TARGET_ROLES", "Backend engineer roles in any stack (Node.js, Python, Java / Spring Boot, Go...), AI / GenAI / LLM"
-                        " engineer roles, or backend-heavy full-stack roles; about 2-6 years of experience; India or remote"))
+                        " engineer roles, AI / ML engineer roles (applied ML, LLM fine-tuning), or backend-heavy full-stack roles; about 2-6 years of experience; India or remote"))
     collect_max_posts: int = field(default_factory=lambda: _int("COLLECT_MAX_POSTS", 25))
     # The sites Claude reads in your Brave with your logins, in this order (collector.py): linkedin, x
     # (reddit is written too, but the Claude browser extension is not allowed on reddit.com, so it is off)

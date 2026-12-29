@@ -10,6 +10,6 @@
 # list had made 24 of the first 28 posts NCR-only.
 hiring node.js (resume OR cv) india
 hiring backend (resume OR cv) india
-hiring (genai OR llm OR agentic) (resume OR cv) india
+hiring ("ai engineer" OR "ml engineer" OR genai OR llm OR agentic) (resume OR cv) india
 hiring ("full stack" OR fullstack) node.js resume india
 hiring (node.js OR backend OR genai) resume remote india
