@@ -1044,3 +1044,13 @@ def test_learning_sources_github_udemy_chatgpt_and_batches(tmp_path, monkeypatch
     # nothing at all: the batch logs it and does not raise
     learning.save_me({"sources": {"github": False, "chatgpt": False, "udemy": False}})
     assert learning.batch("night")["entry"] is None
+
+
+def test_learning_posts_always_carry_common_hashtags():
+    li = llm.ensure_hashtags("Today I fine-tuned a small transformer in PyTorch.", "linkedin")
+    tags = li.split("\n")[-1].split()
+    assert tags[0] == "#LearningInPublic" and "#PyTorch" in tags and 4 <= len(tags) <= 5
+    x = llm.ensure_hashtags("Learned how attention heads work in a transformer, finally clicked " + "x" * 150, "x")
+    assert "#buildinpublic" in x and len(x) <= 280
+    ok = "Built a RAG demo #LearningInPublic #RAG #AI #LLM"
+    assert llm.ensure_hashtags(ok, "linkedin") == ok          # already has enough: untouched

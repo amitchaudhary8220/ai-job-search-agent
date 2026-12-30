@@ -445,16 +445,54 @@ Return JSON with:
 - built: 0-4 things they built or got working, one short sentence each; [] if they only studied.
 - linkedin_post: 60-140 words, first person. A plain first line that makes people read on (no clickbait), then what
   they learned in 2-4 short lines or bullets ("- "), then one honest takeaway or question. Say "I'm learning",
-  "I built", "I tried": never claim expertise. 2-3 relevant hashtags on the last line. At most one emoji.
-- x_post: at most 260 characters, first person, one concrete thing learned or built, 1-2 hashtags.
+  "I built", "I tried": never claim expertise. At most one emoji. End with a line of 4-5 hashtags (see below).
+- x_post: at most 260 characters INCLUDING its hashtags, first person, one concrete thing learned or built,
+  ending with 2-3 hashtags (see below).
+
+Hashtags (always include them: they are how new people find these posts). Use the widely followed tags on each
+platform, matched to the topic, written exactly like this:
+- LinkedIn: one community tag (#LearningInPublic or #100DaysOfCode), then 3-4 topic tags from: #AI #ArtificialIntelligence
+  #MachineLearning #DeepLearning #GenerativeAI #GenAI #LLM #AIAgents #RAG #PyTorch #Python #DataScience #NLP
+  #SoftwareEngineering #BackendDevelopment #NodeJS #TypeScript #OpenSource #VoiceAI #Developers
+- X: one community tag (#buildinpublic or #100DaysOfCode), then 1-2 topic tags from: #AI #MachineLearning #LLM #GenAI
+  #AIAgents #PyTorch #Python #DeepLearning #RAG #DevCommunity #OpenSource
+Never invent niche or joke tags, never more than the counts above.
 
 Leave out entirely: their employer, colleagues, clients, internal or work projects and anything that looks
 confidential; job hunting and job applications; personal matters; keys, URLs and file paths. If the material is
 mostly about those, write only about the general technical concepts in it."""
 
 
+HASHTAG_RE = re.compile(r"#\w+")
+TOPIC_TAGS = [("pytorch", "#PyTorch"), ("fine-tun", "#MachineLearning"), ("transformer", "#DeepLearning"),
+              ("rag", "#RAG"), ("agent", "#AIAgents"), ("llm", "#LLM"), ("genai", "#GenAI"), ("python", "#Python"),
+              ("node", "#NodeJS"), ("voice", "#VoiceAI"), ("open source", "#OpenSource"), ("github", "#OpenSource")]
+
+
+def ensure_hashtags(text: str, platform: str, topic: str = "") -> str:
+    """A safety net: a post that came back with too few hashtags gets the common ones for its platform and topic."""
+    want = 4 if platform == "linkedin" else 2
+    have = HASHTAG_RE.findall(text)
+    if len(have) >= want:
+        return text
+    low = f"{topic} {text}".lower()
+    tags = ["#LearningInPublic" if platform == "linkedin" else "#buildinpublic"]
+    tags += [t for k, t in TOPIC_TAGS if k in low] + ["#AI", "#MachineLearning" if platform == "linkedin" else "#100DaysOfCode"]
+    seen = {h.lower() for h in have}
+    add = [t for t in dict.fromkeys(tags) if t.lower() not in seen][:max(0, (5 if platform == "linkedin" else 3) - len(have))]
+    if platform == "x":                         # stay inside 280 characters
+        while add and len(text.rstrip()) + 1 + len(" ".join(add)) > 280:
+            add.pop()
+        return (text.rstrip() + " " + " ".join(add)).strip() if add else text
+    return text.rstrip() + "\n\n" + " ".join(add)
+
+
 def draft_learning(day: str, material: str) -> LearningDraft:
-    return ask_json(LEARNING_SYSTEM, f"Day: {day}\n\n{material}", LearningDraft, temperature=0.5)
+    d = ask_json(LEARNING_SYSTEM, f"Day: {day}\n\n{material}", LearningDraft, temperature=0.5)
+    topic = " ".join([d.title, *d.learned, *d.built])
+    d.linkedin_post = ensure_hashtags(d.linkedin_post, "linkedin", topic)
+    d.x_post = ensure_hashtags(d.x_post, "x", topic)
+    return d
 
 
 # ---------- job 4: answer an HR's reply ----------
