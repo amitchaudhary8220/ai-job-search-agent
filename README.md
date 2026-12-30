@@ -4,6 +4,16 @@
 
 An agent that runs every night: it **collects hiring posts** (LinkedIn through a browser agent, plus YC, Wellfound, Cutshort and Hacker News), **scores each one against my profile**, and **drafts a tailored application**: an email to the recruiter, or a short "why I fit" note for job sites. I review everything in a small web app; approved emails go out from Gmail the next morning with the right resume.
 
+## Screenshots
+
+_From a copy of the app filled with made-up jobs; the real app holds real recruiters' details, so it stays private._
+
+![Overview: mission control with applications in flight, today's numbers and what needs you](docs/screenshots/overview.png)
+
+| Apply on site: site and pay filters, skill match, a note ready to paste | Explore: market trends, highest-paid skills, who pays |
+|---|---|
+| ![Apply on site](docs/screenshots/apply.png) | ![Explore](docs/screenshots/explore.png) |
+
 ## Highlights
 
 - **Multi-source collection:** a Claude browser agent reads LinkedIn search results (read-only); public job boards are read over plain HTTP.
