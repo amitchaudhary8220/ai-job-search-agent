@@ -1,4 +1,40 @@
-# 05 · Job Outreach
+# AI Job-Search Agent
+
+![Python](https://img.shields.io/badge/Python-3776AB) ![FastAPI](https://img.shields.io/badge/FastAPI-009688) ![Claude](https://img.shields.io/badge/Claude-D97757) ![SQLite](https://img.shields.io/badge/SQLite-003B57)
+
+An agent that runs every night: it **collects hiring posts** (LinkedIn through a browser agent, plus YC, Wellfound, Cutshort and Hacker News), **scores each one against my profile**, and **drafts a tailored application**: an email to the recruiter, or a short "why I fit" note for job sites. I review everything in a small web app; approved emails go out from Gmail the next morning with the right resume.
+
+## Highlights
+
+- **Multi-source collection:** a Claude browser agent reads LinkedIn search results (read-only); public job boards are read over plain HTTP.
+- **LLM scoring with a rubric:** every post gets a 0–10 fit score and a reason; scams, duplicates and poor fits are dropped.
+- **Grounded writing:** emails use only facts from one profile file, with rules against invented or upgraded claims; a cheaper model scores and a stronger one writes.
+- **Guardrails:** schema-validated LLM output, 7-day dedupe of the same job, a daily send cap, and reply detection that stops follow-ups.
+- **Human in the loop:** nothing is sent without approval; job-site applications are never submitted automatically.
+- **Web app:** review queue, pay and site filters, reply drafting, and a market view of the skills job posts ask for.
+- **Tested:** pytest with a fake LLM and a fake SMTP server.
+
+**Tech stack:** Python · FastAPI · SQLite · Claude (Haiku + Sonnet via the claude CLI) · Gmail SMTP/IMAP · MongoDB Atlas sync · vanilla JS · pytest · uv
+
+## Part of a series
+
+Five projects, each building on the last, from a single LLM call to a product:
+
+| # | Project | What it adds |
+|---|---|---|
+| 1 | [llm-conversation-summarizer](https://github.com/amitchaudhary8220/llm-conversation-summarizer) | Structured summaries from a local LLM, with evals |
+| 2 | [tool-calling-receptionist-agent](https://github.com/amitchaudhary8220/tool-calling-receptionist-agent) | An LLM agent that calls tools, built from scratch |
+| 3 | [tina-voice-agent](https://github.com/amitchaudhary8220/tina-voice-agent) | A real-time voice agent (STT → LLM → TTS) on a Mac, English + Hindi |
+| 4 | [tina-phone-line](https://github.com/amitchaudhary8220/tina-phone-line) | That voice agent on a real phone line (Pipecat) + an offline Android app |
+| 5 | **ai-job-search-agent** (this repo) | An agent that finds hiring posts and drafts tailored applications |
+
+---
+
+## Project notes
+
+_The detailed write-up from building it: setup, each step, and what I learned._
+
+### 05 · Job Outreach
 
 Hiring posts (LinkedIn and X, plus YC, Wellfound, Cutshort and Hacker News) → a personalized email to the HR who posted
 it → sent from your Gmail with the right resume.
