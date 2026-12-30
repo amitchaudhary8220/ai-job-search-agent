@@ -1,13 +1,28 @@
-"""Learning log: what you learned each day, and posts for LinkedIn and X that you publish yourself.
+"""Learning log: what you learned, and posts for LinkedIn and X that you publish yourself. The app never posts.
 
-Sources: today's Claude Code sessions (your own messages, read from ~/.claude/projects) plus anything you paste
-(ChatGPT chats, Colab notes). One Claude call turns them into an entry and two drafts. The app never posts."""
+Sources, each switched on or off on the page:
+  claude   your own messages in Claude Code sessions (~/.claude/projects)        free
+  github   your public GitHub activity (pushes, new repos, stars)               free
+  chatgpt  chats in one ChatGPT project, read by Claude in your Brave            Claude tokens
+  udemy    course progress on "My learning", read by Claude in your Brave        Claude tokens
+  notes    anything you paste (Colab, lecture titles)                           free
+Two batches a day (scripts/schedule.sh): the day batch at LEARN_DAY_AT (17:30) covers the day, for an X post at 18:00;
+the night batch at LEARN_NIGHT_AT (06:30) covers the evening and night, for a LinkedIn post at 07:00-09:00."""
 import json
-from datetime import date, datetime, timezone
+import re
+import subprocess
+import tempfile
+from datetime import date, datetime, timedelta
 from pathlib import Path
+
+import httpx
 
 from . import db, llm
 from .config import settings
+
+PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
+SOURCES = ("claude", "github", "chatgpt", "udemy")
+READ_STATE = {"running": "", "last": ""}     # which Brave read is running, and how the last one ended
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS learning (
     id          INTEGER PRIMARY KEY,
@@ -21,11 +36,20 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS learning (
     linkedin_posted_at TEXT,
     x_posted_at TEXT,
     created_at  TEXT NOT NULL)"""
+READS = """CREATE TABLE IF NOT EXISTS learning_reads (
+    id      INTEGER PRIMARY KEY,
+    source  TEXT NOT NULL,          -- chatgpt | udemy
+    at      TEXT NOT NULL,
+    data    TEXT NOT NULL,          -- JSON as Claude returned it (chatgpt: items, udemy: courses)
+    text    TEXT NOT NULL DEFAULT '')   -- what goes to the writer: new chats, or progress since the last read"""
 MAX_CHARS = 14000          # what goes to Claude: enough for a day, cheap
 
 
 def _ensure(con) -> None:
     con.execute(SCHEMA)
+    con.execute(READS)
+    if "slot" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
+        con.execute("ALTER TABLE learning ADD COLUMN slot TEXT NOT NULL DEFAULT 'manual'")
 
 
 def _me_file() -> Path:
@@ -37,36 +61,59 @@ def me() -> dict:
         saved = json.loads(_me_file().read_text())
     except (OSError, ValueError):
         saved = {}
-    return {"linkedin_url": saved.get("linkedin_url", settings.sender_linkedin or ""), "x_url": saved.get("x_url", "")}
+    on = saved.get("sources") or {}
+    return {"linkedin_url": saved.get("linkedin_url", settings.sender_linkedin or ""), "x_url": saved.get("x_url", ""),
+            "github_user": saved.get("github_user", ""), "chatgpt_project": saved.get("chatgpt_project", "Learning"),
+            "sources": {s: bool(on.get(s, s in ("claude", "github"))) for s in SOURCES}}
 
 
-def save_me(linkedin_url: str | None, x_url: str | None) -> dict:
+def save_me(changes: dict) -> dict:
     cur = me()
-    if linkedin_url is not None:
-        cur["linkedin_url"] = linkedin_url.strip()
-    if x_url is not None:
-        cur["x_url"] = x_url.strip()
+    for k in ("linkedin_url", "x_url", "github_user", "chatgpt_project"):
+        if isinstance(changes.get(k), str):
+            cur[k] = changes[k].strip().rstrip("/").split("/")[-1] if k == "github_user" else changes[k].strip()
+    for k, v in (changes.get("sources") or {}).items():
+        if k in SOURCES:
+            cur["sources"][k] = bool(v)
     _me_file().parent.mkdir(parents=True, exist_ok=True)
     _me_file().write_text(json.dumps(cur, indent=2))
     return cur
 
 
-def _local_day(ts: str) -> str | None:
+def _hm(text: str) -> tuple[int, int]:
+    h, m = (text or "0:0").split(":")
+    return int(h), int(m)
+
+
+def window(slot: str, now: datetime | None = None) -> tuple[datetime, datetime]:
+    """The time a batch covers, local time. day: from the end of the night batch until now; night: from the day batch
+    yesterday evening until now; anything else (a click on the page): today so far."""
+    now = now or datetime.now()
+    at = lambda d, hm: datetime.combine(d, datetime.min.time()).replace(hour=_hm(hm)[0], minute=_hm(hm)[1])  # noqa: E731
+    if slot == "day":
+        return at(now.date(), settings.learn_night_at), now
+    if slot == "night":
+        start = at(now.date(), settings.learn_day_at)
+        return (start if start < now else start - timedelta(days=1)), now
+    return datetime.combine(now.date(), datetime.min.time()), now
+
+
+def _local(ts: str) -> datetime | None:
     try:
-        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().date().isoformat()
-    except ValueError:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+    except (ValueError, AttributeError):
         return None
 
 
-def claude_messages(day: str, root: Path | None = None) -> list[str]:
-    """Your own messages from Claude Code sessions on `day` (local time): the questions show what you worked on.
-    Tool output, reminders and pasted blocks are left out; each message is cut to 400 characters."""
+def claude_messages(start: datetime, end: datetime, root: Path | None = None) -> list[str]:
+    """Your own messages from Claude Code sessions between start and end (local time): the questions show what you
+    worked on. Tool output, reminders and pasted blocks are left out; each message is cut to 400 characters."""
     root = root or settings.claude_projects_dir
     out: list[str] = []
     if not root.is_dir():
         return out
     for f in sorted(root.glob("*/*.jsonl"), key=lambda p: p.stat().st_mtime):
-        if datetime.fromtimestamp(f.stat().st_mtime).date().isoformat() < day:
+        if datetime.fromtimestamp(f.stat().st_mtime) < start:
             continue
         project = f.parent.name.split("-")[-1] or f.parent.name
         try:
@@ -78,7 +125,8 @@ def claude_messages(day: str, root: Path | None = None) -> list[str]:
                 o = json.loads(line)
             except ValueError:
                 continue
-            if o.get("type") != "user" or o.get("isMeta") or _local_day(o.get("timestamp", "")) != day:
+            t = _local(o.get("timestamp", ""))
+            if o.get("type") != "user" or o.get("isMeta") or not t or not (start <= t <= end):
                 continue
             content = (o.get("message") or {}).get("content")
             if isinstance(content, list):             # the editor extensions store a list of blocks
@@ -93,6 +141,131 @@ def claude_messages(day: str, root: Path | None = None) -> list[str]:
     return out
 
 
+def github_activity(user: str, start: datetime, end: datetime) -> list[str]:
+    """Public GitHub activity between start and end: pushes (with commit messages), new repos, stars, forks, PRs."""
+    if not user:
+        return []
+    r = httpx.get(f"https://api.github.com/users/{user}/events/public", params={"per_page": 100}, timeout=20,
+                  headers={"User-Agent": "job-outreach/0.1 (personal job search tool)", "Accept": "application/vnd.github+json"})
+    r.raise_for_status()
+    out = []
+    for e in r.json():
+        t, repo, pl = _local(e.get("created_at", "")), e.get("repo", {}).get("name", ""), e.get("payload") or {}
+        if not t or not (start <= t <= end):
+            continue
+        kind = e.get("type")
+        if kind == "PushEvent":
+            msgs = [c.get("message", "").splitlines()[0] for c in pl.get("commits", [])][:5]
+            out.append(f"pushed to {repo}: " + ("; ".join(m for m in msgs if m) or f"{pl.get('size', 1)} commit(s)"))
+        elif kind == "CreateEvent" and pl.get("ref_type") == "repository":
+            out.append(f"created the repo {repo}" + (f": {pl['description']}" if pl.get("description") else ""))
+        elif kind == "WatchEvent":
+            out.append(f"starred {repo}")
+        elif kind == "ForkEvent":
+            out.append(f"forked {repo}")
+        elif kind == "PullRequestEvent":
+            out.append(f"{pl.get('action')} a pull request in {repo}: {(pl.get('pull_request') or {}).get('title', '')}")
+    return out
+
+
+def _browser_read(prompt: str) -> dict:
+    """One read-only Claude run in your Brave (the same set-up as the LinkedIn read)."""
+    cmd = [settings.claude_bin, "-p", "--chrome", "--model", settings.claude_model,
+           *(["--effort", settings.claude_effort] if settings.claude_effort else []),
+           "--tools", "ToolSearch", "--allowedTools", "ToolSearch", "mcp__claude-in-chrome",
+           "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "json"]
+    done = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=20 * 60, cwd=tempfile.gettempdir())
+    try:
+        out = json.loads(done.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"claude CLI failed (exit {done.returncode}): {(done.stderr or done.stdout)[:300]}")
+    if out.get("is_error"):
+        raise RuntimeError(f"Claude stopped: {str(out.get('result'))[:300]}")
+    m = re.search(r"\{.*\}", out.get("result") or "", re.S)
+    data = json.loads(m.group(0)) if m else {}
+    if data.get("error"):
+        raise RuntimeError(str(data["error"]))
+    return data
+
+
+def _last_read(con, source: str):
+    return con.execute("SELECT * FROM learning_reads WHERE source = ? ORDER BY id DESC LIMIT 1", (source,)).fetchone()
+
+
+def _seen_chats(con) -> list[str]:
+    rows = con.execute("SELECT data FROM learning_reads WHERE source = 'chatgpt' ORDER BY id DESC LIMIT 10").fetchall()
+    return list(dict.fromkeys(i.get("title", "") for r in rows for i in json.loads(r["data"]).get("items", []) if i.get("title")))[:20]
+
+
+def read_source(source: str, since: datetime | None = None) -> dict:
+    """Read ChatGPT or Udemy now and save what is new. Returns {"source", "text", "count"}."""
+    if source not in ("chatgpt", "udemy"):
+        raise ValueError("only chatgpt and udemy are read in the browser")
+    if READ_STATE["running"]:
+        raise RuntimeError(f"already reading {READ_STATE['running']}")
+    READ_STATE["running"] = source
+    try:
+        with db.connect() as con:
+            _ensure(con)
+            prev, seen = _last_read(con, source), _seen_chats(con)
+        if source == "chatgpt":
+            since = since or (datetime.fromisoformat(prev["at"]) if prev else datetime.now() - timedelta(hours=24))
+            prompt = ((PROMPTS / "chatgpt_learning.md").read_text().replace("{{PROJECT}}", me()["chatgpt_project"] or "Learning")
+                      .replace("{{SINCE}}", f"since {since:%d %b %H:%M}").replace("{{SEEN}}", "; ".join(seen) or "none yet"))
+            data = _browser_read(prompt)
+            items = [i for i in data.get("items", []) if isinstance(i, dict)]
+            text = "\n".join(f"{i.get('title', '')}:\n{i.get('summary', '')}" for i in items)
+            data, count = {"items": items}, len(items)
+        else:
+            data = _browser_read((PROMPTS / "udemy_learning.md").read_text())
+            courses = [c for c in data.get("courses", []) if isinstance(c, dict)]
+            before = {c.get("course"): c.get("progress", 0) for c in (json.loads(prev["data"]).get("courses", []) if prev else [])}
+            lines = []
+            for c in courses:
+                was, now = before.get(c.get("course")), c.get("progress", 0) or 0
+                if prev is None or was is None:
+                    if now:
+                        lines.append(f"{c.get('course')}: {now}% done" + (f", at {c['where']}" if c.get("where") else ""))
+                elif now > (was or 0):
+                    lines.append(f"{c.get('course')}: {was}% -> {now}%" + (f", now at {c['where']}" if c.get("where") else ""))
+            text, data, count = "\n".join(lines), {"courses": courses}, len(lines)
+        with db.connect() as con:
+            _ensure(con)
+            con.execute("INSERT INTO learning_reads (source, at, data, text) VALUES (?, ?, ?, ?)",
+                        (source, db.now(), json.dumps(data), text))
+        READ_STATE["last"] = f"{source}: {count} new" if count else f"{source}: nothing new"
+        return {"source": source, "text": text, "count": count}
+    except Exception as e:
+        READ_STATE["last"] = f"{source}: {e}"
+        raise
+    finally:
+        READ_STATE["running"] = ""
+
+
+def reads_since(start: datetime) -> dict[str, str]:
+    """What the browser reads found since start, per source (only reads that found something)."""
+    with db.connect() as con:
+        _ensure(con)
+        rows = con.execute("SELECT source, text FROM learning_reads WHERE at >= ? AND text != '' ORDER BY id",
+                           (start.isoformat(timespec="seconds"),)).fetchall()
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        out.setdefault(r["source"], []).append(r["text"])
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def sources_status() -> dict:
+    now = datetime.now()
+    start, _ = window("today", now)
+    with db.connect() as con:
+        _ensure(con)
+        last = {s: _last_read(con, s) for s in ("chatgpt", "udemy")}
+    m = me()
+    return {"claude_today": len(claude_messages(start, now)), "running": READ_STATE["running"], "last": READ_STATE["last"],
+            "reads": {s: ({"at": r["at"], "found": r["text"].count("\n") + 1 if r["text"] else 0} if r else None) for s, r in last.items()},
+            "schedule": {"day": settings.learn_day_at, "night": settings.learn_night_at}, "github_user": m["github_user"]}
+
+
 def entries() -> list[dict]:
     with db.connect() as con:
         _ensure(con)
@@ -105,27 +278,48 @@ def entries() -> list[dict]:
     return out
 
 
-def draft(day: str | None, notes: str, use_claude: bool = True) -> dict:
-    day = day or date.today().isoformat()
+def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "manual") -> dict:
+    """Write an entry from every source that is on. slot day / night: the scheduled batches (their own time window);
+    manual: a click on the page, covering `day` (today by default)."""
+    on = me()["sources"]
+    if slot in ("day", "night"):
+        start, end = window(slot)
+        day = end.date().isoformat()
+    else:
+        day = day or date.today().isoformat()
+        start = datetime.fromisoformat(day)
+        end = min(datetime.now(), start + timedelta(days=1))
     parts, sources = [], []
-    if use_claude:
-        msgs = claude_messages(day)
+    if use_claude and on["claude"]:
+        msgs = claude_messages(start, end)
         if msgs:
-            parts.append("My messages in Claude Code sessions today:\n" + "\n".join(f"- {m}" for m in msgs))
+            parts.append("My messages in Claude Code sessions:\n" + "\n".join(f"- {m}" for m in msgs))
             sources.append(f"{len(msgs)} Claude Code messages")
+    if on["github"]:
+        try:
+            gh = github_activity(me()["github_user"], start, end)
+        except httpx.HTTPError:
+            gh = []
+        if gh:
+            parts.append("My GitHub activity:\n" + "\n".join(f"- {g}" for g in gh))
+            sources.append(f"{len(gh)} GitHub events")
+    for src, text in reads_since(start).items():
+        if on.get(src):
+            parts.append({"chatgpt": "My ChatGPT learning chats (summaries):", "udemy": "My Udemy course progress:"}[src] + "\n" + text)
+            sources.append({"chatgpt": "ChatGPT", "udemy": "Udemy"}[src])
     if notes.strip():
         parts.append("My notes, ChatGPT chats or Colab work (pasted):\n" + notes.strip())
         sources.append("your pasted notes")
     if not parts:
-        raise ValueError("Nothing to write from: no Claude Code sessions that day and no notes. Paste a ChatGPT chat or your notes.")
+        raise ValueError("Nothing to write from in that time: no Claude Code messages, GitHub activity or reads, and no notes. Paste your notes, or read ChatGPT / Udemy first.")
     material = "\n\n".join(parts)[:MAX_CHARS]
     d = llm.draft_learning(day, material)
     with db.connect() as con:
         _ensure(con)
-        cur = con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        cur = con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at, slot)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                           (day, d.title, json.dumps(d.learned), json.dumps(d.built), ", ".join(sources),
-                           d.linkedin_post, d.x_post, db.now()))
+                           d.linkedin_post, d.x_post, db.now(), slot))
         eid = cur.lastrowid
     return next(e for e in entries() if e["id"] == eid)
 
@@ -150,3 +344,22 @@ def delete(eid: int) -> None:
     with db.connect() as con:
         _ensure(con)
         con.execute("DELETE FROM learning WHERE id = ?", (eid,))
+
+
+def batch(slot: str) -> dict:
+    """The scheduled run: read ChatGPT and Udemy if they are on, then write the entry. Never raises for "nothing new"."""
+    start, _ = window(slot)
+    log = {"slot": slot, "reads": {}}
+    for src in ("chatgpt", "udemy"):
+        if me()["sources"][src]:
+            try:
+                log["reads"][src] = read_source(src, since=start if src == "chatgpt" else None)["count"]
+            except Exception as e:  # a failed read must not stop the entry
+                log["reads"][src] = f"failed: {e}"
+    try:
+        e = draft(None, "", True, slot)
+        log["entry"] = e["title"]
+    except ValueError as e:
+        log["entry"] = None
+        log["note"] = str(e)
+    return log

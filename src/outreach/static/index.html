@@ -99,6 +99,17 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .learn-check{display:flex;align-items:center;gap:8px;font-size:14px;margin-right:auto}
 .learn-check input{width:auto}
 .learn-card{margin-bottom:18px}
+.learn-src{margin-bottom:22px}
+.learn-src-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.learn-src-h h2{margin:0}
+.learn-src-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+.learn-src-row{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.learn-src-row.off{opacity:.55}
+.learn-src-row .learn-check{margin:0}
+.learn-src-d{font-size:14px}
+.learn-src-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
+input.inline{display:inline-block;width:140px;padding:3px 8px;font-size:14px}
+.learn-src-last{grid-column:1/-1;font-size:13px}
 .learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .learn-head h3{margin:4px 0 8px;font-size:19px}
 .learn-body{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:22px}
@@ -497,19 +508,23 @@ button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
         <h2>Where you post</h2>
         <label>LinkedIn profile<input id="meLinkedin" placeholder="https://www.linkedin.com/in/…"></label>
         <label>X profile<input id="meX" placeholder="https://x.com/…"></label>
+        <label>GitHub username<input id="meGithub" placeholder="your-username"></label>
         <div class="learn-links" id="meLinks"></div>
         <button id="meSave">Save links</button>
       </div>
       <div class="panel learn-new">
-        <h2>Write today's entry</h2>
-        <p class="muted">Claude reads your own messages from today's Claude Code sessions, plus anything you paste here: a ChatGPT chat, Colab notes, what you practised. It drafts a LinkedIn post and an X post; you edit them and post them yourself.</p>
+        <h2>Write an entry now</h2>
+        <p class="muted">Uses every source that is on, for the day you pick, plus anything you paste here (Colab notes, lecture titles). Claude drafts a LinkedIn post and an X post; you edit them and post them yourself.</p>
         <textarea id="learnNotes" rows="6" placeholder="Optional: paste a ChatGPT chat or your notes from today…"></textarea>
         <div class="learn-row">
-          <label class="learn-check"><input type="checkbox" id="learnClaude" checked> Include today's Claude Code sessions</label>
           <input type="date" id="learnDay">
           <button class="primary" id="learnDraft">Draft entry and posts</button>
         </div>
       </div>
+    </div>
+    <div class="panel learn-src">
+      <div class="learn-src-h"><h2>Sources</h2><span class="muted" id="learnSched"></span></div>
+      <div class="learn-src-grid" id="learnSources"></div>
     </div>
     <div id="learnList"></div>
   </section>
@@ -979,10 +994,38 @@ const learnUrl = {
   linkedin: (t) => "https://www.linkedin.com/feed/?shareActive=true&text=" + encodeURIComponent(t),
   x: (t) => "https://x.com/intent/post?text=" + encodeURIComponent(t),
 };
+let learnPoll = null;
+const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString("en-IN", {day: "numeric", month: "short"}); };
+function renderSources(d) {
+  const st = d.status, on = d.me.sources, running = st.running;
+  const row = (key, name, how, detail, extra = "") => `
+    <div class="learn-src-row${on[key] ? "" : " off"}">
+      <label class="learn-check"><input type="checkbox" data-src="${key}" ${on[key] ? "checked" : ""}> <b>${name}</b></label>
+      <small class="muted">${how}</small>
+      <div class="learn-src-d">${detail}</div>${extra}
+    </div>`;
+  const read = (key) => {
+    const r = st.reads[key];
+    const label = running === key ? "Reading… (a few minutes)" : "Read now";
+    return `<button data-read="${key}" ${running ? "disabled" : ""}>${label}</button>` +
+      `<small class="muted">${r ? `last read ${ago(r.at)}${r.found ? `, ${r.found} new` : ", nothing new"}` : "not read yet"}</small>`;
+  };
+  $("learnSched").textContent = `Drafts on their own at ${st.schedule.day} (day: post on X at 18:00) and ${st.schedule.night} (night: post next morning)`;
+  $("learnSources").innerHTML =
+    row("claude", "Claude Code", "free", `${st.claude_today} of your messages today`) +
+    row("github", "GitHub", "free", st.github_user ? `public activity of ${esc(st.github_user)}` : "add your GitHub username on the left") +
+    row("chatgpt", "ChatGPT", "Claude in your Brave · tokens", `project <input id="meProject" value="${esc(d.me.chatgpt_project)}" class="inline">`, `<div class="learn-src-r">${read("chatgpt")}</div>`) +
+    row("udemy", "Udemy", "Claude in your Brave · tokens", "course progress on My learning", `<div class="learn-src-r">${read("udemy")}</div>`) +
+    (st.last ? `<div class="learn-src-last muted">${esc(st.last)}</div>` : "");
+  clearTimeout(learnPoll);
+  if (running && page === "learning") learnPoll = setTimeout(() => renderLearning(), 5000);
+}
 async function renderLearning() {
   const d = await api("/api/learning");
-  if (document.activeElement?.closest?.("#learning")) return;          // don't wipe what you're typing
-  $("meLinkedin").value = d.me.linkedin_url || ""; $("meX").value = d.me.x_url || "";
+  renderSources(d);
+  if (document.activeElement?.closest?.("#learning .learn-top, #learnList")) return;   // don't wipe what you're typing
+  $("meLinkedin").value = d.me.linkedin_url || ""; $("meX").value = d.me.x_url || ""; $("meGithub").value = d.me.github_user || "";
   $("meLinks").innerHTML = [["LinkedIn", d.me.linkedin_url], ["X", d.me.x_url]].filter((x) => x[1])
     .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">Your ${n} ↗</a>`).join("");
   if (!$("learnDay").value) $("learnDay").value = new Date().toLocaleDateString("en-CA");
@@ -1004,20 +1047,32 @@ function learnCard(e) {
       </div>
     </div>`;
   return `<article class="panel learn-card" data-id="${e.id}">
-    <div class="learn-head"><div><small class="muted">${esc(day)} · from ${esc(e.sources || "notes")}</small><h3>${esc(e.title)}</h3></div>
+    <div class="learn-head"><div><small class="muted">${esc(day)}${e.slot === "day" ? " · day batch: post on X at 18:00" : e.slot === "night" ? " · night batch: post this morning" : ""} · from ${esc(e.sources || "notes")}</small><h3>${esc(e.title)}</h3></div>
       <button class="ghost" data-del="${e.id}" title="Delete this entry">Delete</button></div>
     <div class="learn-body"><div>${list("Learned", e.learned)}${list("Built", e.built)}</div>
       <div class="learn-posts">${post("linkedin", "LinkedIn", e.linkedin, e.linkedin_posted_at)}${post("x", "X", e.x, e.x_posted_at)}</div></div>
   </article>`;
 }
+$("learnSources").addEventListener("change", async (ev) => {
+  const box = ev.target.closest("[data-src]"), proj = ev.target.closest("#meProject");
+  if (box) await api("/api/me", {method: "PATCH", body: JSON.stringify({sources: {[box.dataset.src]: box.checked}})});
+  if (proj) { await api("/api/me", {method: "PATCH", body: JSON.stringify({chatgpt_project: proj.value})}); say("ChatGPT project saved."); }
+  renderLearning();
+});
+$("learnSources").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-read]"); if (!b) return;
+  try { await api(`/api/learning/read/${b.dataset.read}`, {method: "POST"}); say(`Claude is reading ${b.dataset.read === "chatgpt" ? "your ChatGPT project" : "Udemy"} in its own Brave tab, read-only.`); }
+  catch (e) { say(e.message, true); }
+  renderLearning();
+});
 $("meSave").onclick = async () => {
-  await api("/api/me", {method: "PATCH", body: JSON.stringify({linkedin_url: $("meLinkedin").value, x_url: $("meX").value})});
+  await api("/api/me", {method: "PATCH", body: JSON.stringify({linkedin_url: $("meLinkedin").value, x_url: $("meX").value, github_user: $("meGithub").value})});
   $("meSave").blur(); say("Links saved."); renderLearning();
 };
 $("learnDraft").onclick = async () => {
   const b = $("learnDraft"); b.disabled = true; b.textContent = "Claude is writing… (about 30 s)";
   try {
-    await api("/api/learning/draft", {method: "POST", body: JSON.stringify({day: $("learnDay").value, notes: $("learnNotes").value, use_claude: $("learnClaude").checked})});
+    await api("/api/learning/draft", {method: "POST", body: JSON.stringify({day: $("learnDay").value, notes: $("learnNotes").value})});
     $("learnNotes").value = ""; b.blur(); say("Entry written. Edit the posts, then copy and post them yourself.");
   } catch (e) { say(e.message, true); }
   finally { b.disabled = false; b.textContent = "Draft entry and posts"; }

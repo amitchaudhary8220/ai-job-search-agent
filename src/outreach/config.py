@@ -51,6 +51,9 @@ class Settings:
     sender_phone: str = field(default_factory=lambda: _env("SENDER_PHONE"))
     sender_linkedin: str = field(default_factory=lambda: _env("SENDER_LINKEDIN"))
     # Learning log: today's Claude Code sessions are read from here (your own messages only)
+    # Learning log batches: the day batch (for an X post at 18:00) and the night batch (posts next morning)
+    learn_day_at: str = field(default_factory=lambda: _env("LEARN_DAY_AT") or "17:30")
+    learn_night_at: str = field(default_factory=lambda: _env("LEARN_NIGHT_AT") or "06:30")
     claude_projects_dir: Path = field(default_factory=lambda: Path(_env("CLAUDE_PROJECTS_DIR") or Path.home() / ".claude" / "projects"))
 
     # Gmail: an App Password (Google Account > Security > App passwords), never your real password

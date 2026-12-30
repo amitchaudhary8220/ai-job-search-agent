@@ -3,6 +3,7 @@
 #   night job  NIGHT_AT (01:00)  Claude reads LinkedIn in Brave, writes the emails, drafts due follow-ups,
 #                                refreshes data/leads.csv. Only inside NIGHT_WINDOW (.env, default 00:00-05:00).
 #   send job   SEND_AT  (09:00)  sends what is approved (HR reads mail in the morning, not at 2 AM)
+#   learning   LEARN_DAY_AT (17:30) and LEARN_NIGHT_AT (06:30): learning log entries and post drafts (never posts)
 #
 #   scripts/schedule.sh install      (NIGHT_AT=00:30 SEND_AT=10:00 scripts/schedule.sh install to change times)
 #   scripts/schedule.sh remove
@@ -13,6 +14,11 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 AGENTS="$HOME/Library/LaunchAgents"
 NIGHT="local.job-outreach.night"
 SEND="local.job-outreach.send"
+LEARN_DAY="local.job-outreach.learn-day"
+LEARN_NIGHT="local.job-outreach.learn-night"
+envtime() { grep -E "^$1=" "$DIR/.env" 2>/dev/null | cut -d= -f2- || true; }
+LEARN_DAY_AT="${LEARN_DAY_AT:-$(envtime LEARN_DAY_AT)}"; LEARN_DAY_AT="${LEARN_DAY_AT:-17:30}"
+LEARN_NIGHT_AT="${LEARN_NIGHT_AT:-$(envtime LEARN_NIGHT_AT)}"; LEARN_NIGHT_AT="${LEARN_NIGHT_AT:-06:30}"
 NIGHT_AT="${NIGHT_AT:-01:00}"
 SEND_AT="${SEND_AT:-09:00}"
 UV="$(command -v uv)"
@@ -55,25 +61,27 @@ case "${1:-}" in
     # caffeinate -i: the Mac may not fall asleep while the night job runs
     plist "$NIGHT" "$NIGHT_AT" /usr/bin/caffeinate -i "$UV" run --project "$DIR" outreach-cli night > "$AGENTS/$NIGHT.plist"
     plist "$SEND" "$SEND_AT" "$UV" run --project "$DIR" outreach-cli send > "$AGENTS/$SEND.plist"
-    for label in "$NIGHT" "$SEND"; do
+    plist "$LEARN_DAY" "$LEARN_DAY_AT" "$UV" run --project "$DIR" outreach-cli learning --slot day > "$AGENTS/$LEARN_DAY.plist"
+    plist "$LEARN_NIGHT" "$LEARN_NIGHT_AT" "$UV" run --project "$DIR" outreach-cli learning --slot night > "$AGENTS/$LEARN_NIGHT.plist"
+    for label in "$NIGHT" "$SEND" "$LEARN_DAY" "$LEARN_NIGHT"; do
       launchctl bootout "gui/$UID/$label" 2>/dev/null || true
       launchctl bootstrap "gui/$UID" "$AGENTS/$label.plist"
     done
-    echo "Scheduled: night job at $NIGHT_AT, send job at $SEND_AT. Logs: data/logs/"
+    echo "Scheduled: night job at $NIGHT_AT, send job at $SEND_AT, learning log at $LEARN_DAY_AT and $LEARN_NIGHT_AT. Logs: data/logs/"
     echo "If the Mac sleeps through the night window, the night job is skipped (not run during your day)."
     echo "To wake the Mac on time (plugged in, lid open, Brave open), run once:"
     wake=$(( (10#${NIGHT_AT%%:*} * 60 + 10#${NIGHT_AT##*:} - 5 + 1440) % 1440 ))
     printf '  sudo pmset repeat wakeorpoweron MTWRFSU %02d:%02d:00\n' $((wake / 60)) $((wake % 60))
     ;;
   remove)
-    for label in "$NIGHT" "$SEND"; do
+    for label in "$NIGHT" "$SEND" "$LEARN_DAY" "$LEARN_NIGHT"; do
       launchctl bootout "gui/$UID/$label" 2>/dev/null || true
       rm -f "$AGENTS/$label.plist"
     done
     echo "Schedule removed. (A wake time set with pmset stays until: sudo pmset repeat cancel)"
     ;;
   status)
-    for label in "$NIGHT" "$SEND"; do
+    for label in "$NIGHT" "$SEND" "$LEARN_DAY" "$LEARN_NIGHT"; do
       if launchctl print "gui/$UID/$label" >/dev/null 2>&1; then
         echo "$label: scheduled ($(launchctl print "gui/$UID/$label" | grep -E 'last exit code' | xargs))"
       else

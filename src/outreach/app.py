@@ -149,7 +149,22 @@ def get_trends():
 
 @app.get("/api/learning")
 def learning_list():
-    return {"entries": learning.entries(), "me": learning.me()}
+    return {"entries": learning.entries(), "me": learning.me(), "status": learning.sources_status()}
+
+
+@app.post("/api/learning/read/{source}")
+def learning_read(source: str, background: BackgroundTasks):
+    if source not in ("chatgpt", "udemy"):
+        raise HTTPException(404, "only chatgpt and udemy are read in the browser")
+    if learning.READ_STATE["running"]:
+        raise HTTPException(409, f"already reading {learning.READ_STATE['running']}")
+    def run():
+        try:
+            learning.read_source(source)
+        except Exception:
+            pass  # the message is in READ_STATE["last"]
+    background.add_task(run)
+    return {"started": source}
 
 
 class LearningIn(BaseModel):
@@ -190,11 +205,14 @@ def learning_delete(eid: int):
 class MeIn(BaseModel):
     linkedin_url: str | None = None
     x_url: str | None = None
+    github_user: str | None = None
+    chatgpt_project: str | None = None
+    sources: dict[str, bool] | None = None
 
 
 @app.patch("/api/me")
 def me_edit(body: MeIn):
-    return learning.save_me(body.linkedin_url, body.x_url)
+    return learning.save_me(body.model_dump(exclude_none=True))
 
 
 @app.get("/{page}")

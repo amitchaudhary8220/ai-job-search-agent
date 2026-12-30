@@ -964,7 +964,7 @@ def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, mo
             {"type": "user", "timestamp": "2020-01-01T10:00:00Z", "message": {"content": "an old question from another day"}}]
     (proj / "s.jsonl").write_text("\n".join(_json.dumps(r) for r in rows))
     monkeypatch.setattr(settings, "claude_projects_dir", tmp_path / "projects")
-    msgs = learning.claude_messages(today)
+    msgs = learning.claude_messages(*learning.window("today"))
     assert msgs == ["[pylings] how does backprop work in a pytorch nn.Linear layer?", "[pylings] what is a transformer attention head?"]
 
     seen = {}
@@ -986,3 +986,60 @@ def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, mo
     r = c.post("/api/learning/draft", json={"notes": ""})
     assert r.status_code == 400 and "Nothing to write from" in r.json()["detail"]
     assert c.get("/learning").status_code == 200
+
+
+
+def test_learning_sources_github_udemy_chatgpt_and_batches(tmp_path, monkeypatch):
+    import json as _json
+    from datetime import datetime, timedelta
+    from outreach import learning
+    monkeypatch.setattr(settings, "claude_projects_dir", tmp_path / "none")
+    # windows: the night batch covers yesterday's day-batch time until now, the day batch from the night batch
+    now = datetime(2026, 12, 30, 6, 30)
+    assert learning.window("night", now) == (datetime(2026, 12, 29, 17, 30), now)
+    later = datetime(2026, 12, 30, 17, 30)
+    assert learning.window("day", later) == (datetime(2026, 12, 30, 6, 30), later)
+
+    # GitHub: only events inside the window, written as short lines
+    stamp = (datetime.now() - timedelta(minutes=5)).astimezone().isoformat()
+    events = [{"type": "PushEvent", "created_at": stamp, "repo": {"name": "me/tina"}, "payload": {"commits": [{"message": "Add barge-in\n\nlong"}]}},
+              {"type": "WatchEvent", "created_at": stamp, "repo": {"name": "karpathy/nanoGPT"}, "payload": {}},
+              {"type": "WatchEvent", "created_at": "2020-01-01T00:00:00Z", "repo": {"name": "old/repo"}, "payload": {}}]
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return events
+    monkeypatch.setattr(learning.httpx, "get", lambda *a, **k: R())
+    lines = learning.github_activity("me", *learning.window("today"))
+    assert lines == ["pushed to me/tina: Add barge-in", "starred karpathy/nanoGPT"]
+
+    # Udemy: the first read records where you are; the next one reports only progress since then
+    answers = iter([{"courses": [{"course": "PyTorch Bootcamp", "progress": 20, "where": "Tensors"}]},
+                    {"courses": [{"course": "PyTorch Bootcamp", "progress": 34, "where": "Autograd"}]},
+                    {"items": [{"title": "Attention heads", "summary": "- what Q, K and V are"}]}])
+    prompts = []
+    def fake_browser(prompt):
+        prompts.append(prompt); return next(answers)
+    monkeypatch.setattr(learning, "_browser_read", fake_browser)
+    assert learning.read_source("udemy")["text"] == "PyTorch Bootcamp: 20% done, at Tensors"
+    assert learning.read_source("udemy")["text"] == "PyTorch Bootcamp: 20% -> 34%, now at Autograd"
+    assert "never tick" in prompts[0].lower()
+    learning.save_me({"chatgpt_project": "ML study", "github_user": "https://github.com/me/", "sources": {"chatgpt": True, "udemy": True}})
+    assert learning.me()["github_user"] == "me"
+    r = learning.read_source("chatgpt")
+    assert r["count"] == 1 and '"ML study"' in prompts[-1] and "Never type" in prompts[-1]
+
+    # the batch: reads what is on, then writes one entry from everything (Claude Code, GitHub, reads)
+    seen = {}
+    def fake_draft(day, material):
+        seen["m"] = material
+        return llm.LearningDraft(title="Autograd", learned=["x"], built=[], linkedin_post="p", x_post="x")
+    monkeypatch.setattr(llm, "draft_learning", fake_draft)
+    monkeypatch.setattr(learning, "_browser_read", lambda p: {"items": []} if "ChatGPT" in p else {"courses": [{"course": "PyTorch Bootcamp", "progress": 34}]})
+    monkeypatch.setattr(learning, "window", lambda slot, now=None: (datetime.now() - timedelta(hours=1), datetime.now()))  # any time of day
+    log = learning.batch("day")
+    assert log["entry"] == "Autograd" and log["reads"] == {"chatgpt": 0, "udemy": 0}
+    assert "starred karpathy/nanoGPT" in seen["m"] and "Attention heads" in seen["m"] and "20% -> 34%" in seen["m"]
+    assert learning.entries()[0]["slot"] == "day"
+    # nothing at all: the batch logs it and does not raise
+    learning.save_me({"sources": {"github": False, "chatgpt": False, "udemy": False}})
+    assert learning.batch("night")["entry"] is None

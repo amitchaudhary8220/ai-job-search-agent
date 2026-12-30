@@ -45,6 +45,8 @@ def main(argv: list[str] | None = None) -> None:
         sub.add_parser(name)
     sub.choices["boards"].add_argument("--force", action="store_true",
                                        help="read even if the boards were read within COLLECT_MIN_GAP_HOURS")
+    sub.add_parser("learning", help="learning log batch: read ChatGPT/Udemy if on, then write the entry").add_argument(
+        "--slot", default="day", choices=["day", "night"])
     args = parser.parse_args(argv)
 
     db.init()
@@ -71,6 +73,9 @@ def main(argv: list[str] | None = None) -> None:
         result = pipeline.collect_boards(force=args.force)
     elif args.cmd == "send":
         result = pipeline.send_approved()
+    elif args.cmd == "learning":
+        from . import learning
+        result = learning.batch(args.slot)
     else:
         result = pipeline.state()["counts"]
     json.dump(result, sys.stdout, indent=2, default=str)
