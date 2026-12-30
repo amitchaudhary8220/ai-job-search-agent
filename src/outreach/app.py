@@ -171,14 +171,34 @@ class LearningIn(BaseModel):
     day: str | None = None
     notes: str = ""
     use_claude: bool = True
+    only_notes: bool = False
 
 
 @app.post("/api/learning/draft")
 def learning_draft(body: LearningIn):
     try:
-        return learning.draft(body.day, body.notes, body.use_claude)
+        return learning.draft(body.day, body.notes, body.use_claude, only_notes=body.only_notes)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+class LinkIn(BaseModel):
+    url: str
+
+
+@app.post("/api/learning/read-link")
+def learning_read_link(body: LinkIn, background: BackgroundTasks):
+    if not learning.CHAT_LINK_RE.match(body.url.strip()):
+        raise HTTPException(400, "Paste a ChatGPT or Claude chat link: chatgpt.com/c/..., chatgpt.com/share/..., claude.ai/chat/... or claude.ai/share/...")
+    if learning.READ_STATE["running"]:
+        raise HTTPException(409, f"already reading {learning.READ_STATE['running']}")
+    def run():
+        try:
+            learning.read_link(body.url)
+        except Exception:
+            pass  # the message is in READ_STATE["last"]
+    background.add_task(run)
+    return {"started": "link"}
 
 
 class LearningEdit(BaseModel):

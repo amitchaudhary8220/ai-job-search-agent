@@ -120,6 +120,11 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .learn-src-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
 input.inline{display:inline-block;width:140px;padding:3px 8px;font-size:14px}
 .learn-src-last{grid-column:1/-1;font-size:13px}
+.learn-link{grid-column:1/-1;border:1px dashed var(--rule);border-radius:10px;padding:12px 14px}
+.learn-link .learn-row input{flex:1;min-width:240px}
+.learn-chat{border-top:1px solid var(--rule);margin-top:10px;padding-top:8px}
+.learn-chat summary{cursor:pointer}
+.learn-chat ul{margin:8px 0;padding-left:18px;font-size:14px;line-height:1.55}
 .learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .learn-head h3{margin:4px 0 8px;font-size:19px}
 .learn-body{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:22px}
@@ -1005,7 +1010,7 @@ const learnUrl = {
   linkedin: (t) => "https://www.linkedin.com/feed/?shareActive=true&text=" + encodeURIComponent(t),
   x: (t) => "https://x.com/intent/post?text=" + encodeURIComponent(t),
 };
-let learnPoll = null;
+let learnPoll = null, learnLinks = {};
 const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso)) / 60000);
   return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString("en-IN", {day: "numeric", month: "short"}); };
 function renderSources(d) {
@@ -1022,13 +1027,25 @@ function renderSources(d) {
     return `<button data-read="${key}" ${running ? "disabled" : ""}>${label}</button>` +
       `<small class="muted">${r ? `last read ${ago(r.at)}${r.found ? `, ${r.found} new` : ", nothing new"}` : "not read yet"}</small>`;
   };
+  const typed = document.getElementById("chatLink")?.value || "";      // keep a half-pasted link across refreshes
   $("learnSched").textContent = `Drafts on their own at ${st.schedule.day} (day: post on X at 18:00) and ${st.schedule.night} (night: post next morning)`;
   $("learnSources").innerHTML =
     row("claude", "Claude Code", "free", `${st.claude_today} of your messages today`) +
     row("github", "GitHub", "free", st.github_user ? `public activity of ${esc(st.github_user)}` : "add your GitHub username on the left") +
     row("chatgpt", "ChatGPT", "Claude in your Brave · tokens", `project <input id="meProject" value="${esc(d.me.chatgpt_project)}" class="inline">`, `<div class="learn-src-r">${read("chatgpt")}</div>`) +
     row("udemy", "Udemy", "Claude in your Brave · tokens", "course progress on My learning", `<div class="learn-src-r">${read("udemy")}</div>`) +
+    `<div class="learn-link">
+      <div class="learn-link-h"><b>Read one chat by its link</b> <small class="muted">ChatGPT or Claude · Claude in your Brave, read-only · tokens</small></div>
+      <div class="learn-row"><input id="chatLink" placeholder="https://chatgpt.com/c/…  or  https://claude.ai/chat/…">
+        <button data-readlink ${running ? "disabled" : ""}>${running === "link" ? "Reading… (a minute or two)" : "Read and summarize"}</button></div>
+      ${(st.links || []).map((l) => `<details class="learn-chat"><summary><b>${esc(l.title)}</b> <small class="muted">${esc(l.site)} · ${ago(l.at)}</small></summary>
+        <ul>${String(l.summary).split("\n").map((x) => x.replace(/^-\s*/, "").trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <div class="learn-row"><button data-chatentry="${l.id}">Make an entry from this chat</button><a href="${esc(l.url)}" target="_blank" rel="noopener">Open the chat ↗</a></div>
+      </details>`).join("")}
+    </div>` +
     (st.last ? `<div class="learn-src-last muted">${esc(st.last)}</div>` : "");
+  learnLinks = Object.fromEntries((st.links || []).map((l) => [l.id, l]));
+  if (typed) $("chatLink").value = typed;
   clearTimeout(learnPoll);
   if (running && page === "learning") learnPoll = setTimeout(() => renderLearning(), 5000);
 }
@@ -1047,7 +1064,7 @@ async function renderLearning() {
     : `<div class="empty">No entries yet. Write one now, or wait for the ${d.status.schedule.day} batch.</div>`;
 }
 let learnTab = localStorage.getItem("learnTab") || "summary";
-const SRC_NAME = {claude: "Claude Code", github: "GitHub", chatgpt: "ChatGPT", udemy: "Udemy", notes: "Your notes"};
+const SRC_NAME = {claude: "Claude Code", github: "GitHub", chatgpt: "ChatGPT", udemy: "Udemy", link: "Chats you picked", notes: "Your notes"};
 function summaryCard(e) {
   const day = new Date(e.day + "T00:00").toLocaleDateString("en-IN", {weekday: "short", day: "numeric", month: "short"});
   const list = (h, xs) => xs.length ? `<h4>${h}</h4><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -1089,6 +1106,21 @@ $("learnSources").addEventListener("change", async (ev) => {
   renderLearning();
 });
 $("learnSources").addEventListener("click", async (ev) => {
+  if (ev.target.closest("[data-readlink]")) {
+    try { await api("/api/learning/read-link", {method: "POST", body: JSON.stringify({url: $("chatLink").value})});
+          $("chatLink").value = ""; say("Claude is reading that chat in its own Brave tab, read-only. The summary appears here."); }
+    catch (e) { say(e.message, true); }
+    return renderLearning();
+  }
+  const ce = ev.target.closest("[data-chatentry]");
+  if (ce) {
+    const l = learnLinks[ce.dataset.chatentry]; ce.disabled = true; ce.textContent = "Claude is writing… (about 30 s)";
+    try {
+      await api("/api/learning/draft", {method: "POST", body: JSON.stringify({notes: `${l.site} chat "${l.title}":\n${l.summary}`, only_notes: true})});
+      learnTab = "posts"; localStorage.setItem("learnTab", "posts"); say("Entry written from that chat: its posts are under Posts.");
+    } catch (e) { say(e.message, true); }
+    return renderLearning();
+  }
   const b = ev.target.closest("[data-read]"); if (!b) return;
   try { await api(`/api/learning/read/${b.dataset.read}`, {method: "POST"}); say(`Claude is reading ${b.dataset.read === "chatgpt" ? "your ChatGPT project" : "Udemy"} in its own Brave tab, read-only.`); }
   catch (e) { say(e.message, true); }

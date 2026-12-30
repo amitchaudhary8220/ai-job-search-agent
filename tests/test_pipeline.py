@@ -1054,3 +1054,26 @@ def test_learning_posts_always_carry_common_hashtags():
     assert "#buildinpublic" in x and len(x) <= 280
     ok = "Built a RAG demo #LearningInPublic #RAG #AI #LLM"
     assert llm.ensure_hashtags(ok, "linkedin") == ok          # already has enough: untouched
+
+
+
+def test_read_one_chat_by_link_and_make_an_entry_from_it(monkeypatch):
+    from outreach import learning
+    import pytest as _pytest
+    with _pytest.raises(ValueError):
+        learning.read_link("https://example.com/c/123")
+    prompts = []
+    monkeypatch.setattr(learning, "_browser_read", lambda p: prompts.append(p) or {"title": "Attention", "summary": "- Q, K and V\n- softmax over scores"})
+    item = learning.read_link("https://chatgpt.com/c/abc-123?model=x")
+    assert item["site"] == "ChatGPT" and "https://chatgpt.com/c/abc-123" in prompts[0] and "?model" not in prompts[0]
+    assert "Never type" in prompts[0] and learning.link_reads()[0]["title"] == "Attention"
+    assert learning.read_link("https://claude.ai/chat/0f1e2d")["site"] == "Claude"
+    seen = {}
+    monkeypatch.setattr(llm, "draft_learning", lambda day, m: seen.setdefault("m", m) and llm.LearningDraft(
+        title="Attention", learned=["x"], built=[], linkedin_post="p #LearningInPublic #AI #LLM #NLP", x_post="x #buildinpublic #AI"))
+    learning.save_me({"sources": {"claude": False, "github": False}})
+    e = learning.draft(None, "", True)                       # a picked chat counts even with every source off
+    assert "Chats I picked" in seen["m"] and e["material"]["link"]
+    seen.clear()
+    e = learning.draft(None, 'ChatGPT chat "Attention":\n- Q, K and V', only_notes=True)
+    assert "Chats I picked" not in seen["m"] and "Q, K and V" in seen["m"]

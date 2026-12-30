@@ -244,6 +244,43 @@ def read_source(source: str, since: datetime | None = None) -> dict:
         READ_STATE["running"] = ""
 
 
+CHAT_LINK_RE = re.compile(r"^https://(chatgpt\.com|chat\.openai\.com|claude\.ai)/(c|chat|share|g/[\w-]+/c)/[\w-]+", re.I)
+
+
+def read_link(url: str) -> dict:
+    """Read one ChatGPT or Claude conversation by its link (Claude in your Brave, read-only) and save a summary."""
+    url = url.strip()
+    if not CHAT_LINK_RE.match(url):
+        raise ValueError("Paste a ChatGPT or Claude chat link: chatgpt.com/c/..., chatgpt.com/share/..., claude.ai/chat/... or claude.ai/share/...")
+    if READ_STATE["running"]:
+        raise RuntimeError(f"already reading {READ_STATE['running']}")
+    READ_STATE["running"] = "link"
+    try:
+        data = _browser_read((PROMPTS / "chat_link.md").read_text().replace("{{URL}}", url.split("?")[0]))
+        site = "Claude" if "claude.ai" in url else "ChatGPT"
+        item = {"title": str(data.get("title") or "chat"), "summary": str(data.get("summary") or ""), "site": site, "url": url}
+        text = f"{site} chat \"{item['title']}\":\n{item['summary']}"
+        with db.connect() as con:
+            _ensure(con)
+            cur = con.execute("INSERT INTO learning_reads (source, at, data, text) VALUES ('link', ?, ?, ?)",
+                              (db.now(), json.dumps(item), text))
+            item["id"] = cur.lastrowid
+        READ_STATE["last"] = f"read the {site} chat \"{item['title']}\""
+        return item
+    except Exception as e:
+        READ_STATE["last"] = f"chat link: {e}"
+        raise
+    finally:
+        READ_STATE["running"] = ""
+
+
+def link_reads(limit: int = 6) -> list[dict]:
+    with db.connect() as con:
+        _ensure(con)
+        rows = con.execute("SELECT id, at, data FROM learning_reads WHERE source = 'link' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [{**json.loads(r["data"]), "id": r["id"], "at": r["at"]} for r in rows]
+
+
 def reads_since(start: datetime) -> dict[str, str]:
     """What the browser reads found since start, per source (only reads that found something)."""
     with db.connect() as con:
@@ -265,7 +302,8 @@ def sources_status() -> dict:
     m = me()
     return {"claude_today": len(claude_messages(start, now)), "running": READ_STATE["running"], "last": READ_STATE["last"],
             "reads": {s: ({"at": r["at"], "found": r["text"].count("\n") + 1 if r["text"] else 0} if r else None) for s, r in last.items()},
-            "schedule": {"day": settings.learn_day_at, "night": settings.learn_night_at}, "github_user": m["github_user"]}
+            "schedule": {"day": settings.learn_day_at, "night": settings.learn_night_at}, "github_user": m["github_user"],
+            "links": link_reads()}
 
 
 def entries() -> list[dict]:
@@ -280,7 +318,7 @@ def entries() -> list[dict]:
     return out
 
 
-def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "manual") -> dict:
+def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "manual", only_notes: bool = False) -> dict:
     """Write an entry from every source that is on. slot day / night: the scheduled batches (their own time window);
     manual: a click on the page, covering `day` (today by default)."""
     on = me()["sources"]
@@ -292,6 +330,9 @@ def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "man
         start = datetime.fromisoformat(day)
         end = min(datetime.now(), start + timedelta(days=1))
     parts, sources, by_source = [], [], {}
+    if only_notes:                                   # "Make an entry from this chat": nothing but what was passed in
+        on = {k: False for k in on}
+        use_claude = False
     if use_claude and on["claude"]:
         msgs = claude_messages(start, end)
         if msgs:
@@ -307,10 +348,11 @@ def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "man
             parts.append("My GitHub activity:\n" + "\n".join(f"- {g}" for g in gh))
             sources.append(f"{len(gh)} GitHub events")
             by_source["github"] = gh
-    for src, text in reads_since(start).items():
-        if on.get(src):
-            parts.append({"chatgpt": "My ChatGPT learning chats (summaries):", "udemy": "My Udemy course progress:"}[src] + "\n" + text)
-            sources.append({"chatgpt": "ChatGPT", "udemy": "Udemy"}[src])
+    for src, text in ({} if only_notes else reads_since(start)).items():
+        if on.get(src) or src == "link":             # a chat you asked for by link always counts
+            parts.append({"chatgpt": "My ChatGPT learning chats (summaries):", "udemy": "My Udemy course progress:",
+                          "link": "Chats I picked (summaries):"}[src] + "\n" + text)
+            sources.append({"chatgpt": "ChatGPT", "udemy": "Udemy", "link": "chat links"}[src])
             by_source[src] = [x for x in text.splitlines() if x.strip()]
     if notes.strip():
         parts.append("My notes, ChatGPT chats or Colab work (pasted):\n" + notes.strip())
