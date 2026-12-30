@@ -255,21 +255,38 @@ def read_source(source: str, since: datetime | None = None) -> dict:
 
 
 CHAT_LINK_RE = re.compile(r"^https://(chatgpt\.com|chat\.openai\.com|claude\.ai)/(c|chat|share|g/[\w-]+/c)/[\w-]+", re.I)
+# A whole project: chatgpt.com/g/g-p-<id>-<name>/project (or without /project), claude.ai/project/<id>
+PROJECT_LINK_RE = re.compile(r"^https://(chatgpt\.com/g/g-p-[\w-]+(/project)?/?|claude\.ai/project/[\w-]+/?)(\?.*)?$", re.I)
+LINK_HELP = ("Paste a ChatGPT or Claude link: a chat (chatgpt.com/c/..., claude.ai/chat/..., a /share/ link) "
+             "or a whole project (chatgpt.com/g/g-p-.../project, claude.ai/project/...)")
+PROJECT_MAX_CHATS = 6
+
+
+def link_ok(url: str) -> bool:
+    url = url.strip()
+    return bool(CHAT_LINK_RE.match(url) or PROJECT_LINK_RE.match(url))
 
 
 def read_link(url: str) -> dict:
     """Read one ChatGPT or Claude conversation by its link (Claude in your Brave, read-only) and save a summary."""
     url = url.strip()
-    if not CHAT_LINK_RE.match(url):
-        raise ValueError("Paste a ChatGPT or Claude chat link: chatgpt.com/c/..., chatgpt.com/share/..., claude.ai/chat/... or claude.ai/share/...")
+    if not link_ok(url):
+        raise ValueError(LINK_HELP)
     if READ_STATE["running"]:
         raise RuntimeError(f"already reading {READ_STATE['running']}")
     READ_STATE["running"] = "link"
+    site = "Claude" if "claude.ai" in url else "ChatGPT"
     try:
-        data = _browser_read((PROMPTS / "chat_link.md").read_text().replace("{{URL}}", url.split("?")[0]))
-        site = "Claude" if "claude.ai" in url else "ChatGPT"
-        item = {"title": str(data.get("title") or "chat"), "summary": str(data.get("summary") or ""), "site": site, "url": url}
-        text = f"{site} chat \"{item['title']}\":\n{item['summary']}"
+        if PROJECT_LINK_RE.match(url):
+            item = _read_project(url, site)
+            if item is None:
+                READ_STATE["last"] = f"{site} project: no new chats since the last read"
+                return {}
+            text = item.pop("text")
+        else:
+            data = _browser_read((PROMPTS / "chat_link.md").read_text().replace("{{URL}}", url.split("?")[0]))
+            item = {"title": str(data.get("title") or "chat"), "summary": str(data.get("summary") or ""), "site": site, "url": url}
+            text = f"{site} chat \"{item['title']}\":\n{item['summary']}"
         with db.connect() as con:
             _ensure(con)
             cur = con.execute("INSERT INTO learning_reads (source, at, data, text) VALUES ('link', ?, ?, ?)",
@@ -282,6 +299,32 @@ def read_link(url: str) -> dict:
         raise
     finally:
         READ_STATE["running"] = ""
+
+
+def _read_project(url: str, site: str) -> dict | None:
+    """Read the newest chats of one project, skipping chats summarized from it before. None if nothing new."""
+    base = url.split("?")[0].rstrip("/")
+    seen: list[str] = []
+    with db.connect() as con:
+        _ensure(con)
+        for r in con.execute("SELECT data FROM learning_reads WHERE source = 'link'").fetchall():
+            d = json.loads(r["data"])
+            if d.get("project_url") == base:
+                seen += d.get("chats", [])
+    prompt = ((PROMPTS / "chat_project_link.md").read_text().replace("{{URL}}", base)
+              .replace("{{MAX}}", str(PROJECT_MAX_CHATS))
+              .replace("{{SEEN}}", ", ".join(f'"{t}"' for t in seen) if seen else "none yet"))
+    data = _browser_read(prompt)
+    items = [i for i in (data.get("items") or []) if str(i.get("summary") or "").strip()]
+    if not items:
+        return None
+    name = str(data.get("project") or "project")
+    titles = [str(i.get("title") or "chat") for i in items]
+    summary = "\n".join(f"## {t}\n{str(i['summary']).strip()}" for t, i in zip(titles, items))
+    text = f"{site} project \"{name}\":\n" + "\n".join(
+        f"chat \"{t}\":\n{str(i['summary']).strip()}" for t, i in zip(titles, items))
+    return {"title": f"{name} ({len(items)} chat{'s' if len(items) != 1 else ''})", "summary": summary, "site": site,
+            "url": url, "project_url": base, "chats": titles, "text": text}
 
 
 def link_reads(limit: int = 6) -> list[dict]:

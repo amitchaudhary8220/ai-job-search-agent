@@ -129,6 +129,7 @@ input.inline{display:inline-block;width:140px;padding:3px 8px;font-size:14px}
 .learn-chat{border-top:1px solid var(--rule);margin-top:10px;padding-top:8px}
 .learn-chat summary{cursor:pointer}
 .learn-chat ul{margin:8px 0;padding-left:18px;font-size:14px;line-height:1.55}
+.learn-chat li.h{list-style:none;margin:10px 0 2px -18px;font-weight:600}
 .learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .learn-head h3{margin:4px 0 8px;font-size:19px}
 .learn-body{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:22px}
@@ -1039,12 +1040,12 @@ function renderSources(d) {
     row("chatgpt", "ChatGPT", "Claude in your Brave · tokens", `project <input id="meProject" value="${esc(d.me.chatgpt_project)}" class="inline">`, `<div class="learn-src-r">${read("chatgpt")}</div>`) +
     row("udemy", "Udemy", "Claude in your Brave · tokens", "course progress on My learning", `<div class="learn-src-r">${read("udemy")}</div>`) +
     `<div class="learn-link">
-      <div class="learn-link-h"><b>Read one chat by its link</b> <small class="muted">ChatGPT or Claude · Claude in your Brave, read-only · tokens</small></div>
-      <div class="learn-row"><input id="chatLink" placeholder="https://chatgpt.com/c/…  or  https://claude.ai/chat/…">
+      <div class="learn-link-h"><b>Read a chat or a whole project by its link</b> <small class="muted">ChatGPT or Claude · Claude in your Brave, read-only · tokens</small></div>
+      <div class="learn-row"><input id="chatLink" placeholder="A chat (chatgpt.com/c/…, claude.ai/chat/…) or a project (chatgpt.com/g/g-p-…/project)">
         <button data-readlink ${running ? "disabled" : ""}>${running === "link" ? "Reading… (a minute or two)" : "Read and summarize"}</button></div>
       ${(st.links || []).map((l) => `<details class="learn-chat"><summary><b>${esc(l.title)}</b> <small class="muted">${esc(l.site)} · ${ago(l.at)}</small></summary>
-        <ul>${String(l.summary).split("\n").map((x) => x.replace(/^-\s*/, "").trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-        <div class="learn-row"><button data-chatentry="${l.id}">Make an entry from this chat</button><a href="${esc(l.url)}" target="_blank" rel="noopener">Open the chat ↗</a></div>
+        <ul>${String(l.summary).split("\n").map((x) => x.trim()).filter(Boolean).map((x) => x.startsWith("## ") ? `<li class="h">${esc(x.slice(3))}</li>` : `<li>${esc(x.replace(/^-\s*/, ""))}</li>`).join("")}</ul>
+        <div class="learn-row"><button data-chatentry="${l.id}">Make an entry from this ${l.project_url ? "project" : "chat"}</button><a href="${esc(l.url)}" target="_blank" rel="noopener">Open the ${l.project_url ? "project" : "chat"} ↗</a></div>
       </details>`).join("")}
     </div>` +
     (st.last ? `<div class="learn-src-last muted">${esc(st.last)}</div>` : "");
@@ -1142,8 +1143,8 @@ $("learnSources").addEventListener("click", async (ev) => {
   if (ce) {
     const l = learnLinks[ce.dataset.chatentry]; ce.disabled = true; ce.textContent = "Claude is writing… (about 30 s)";
     try {
-      await api("/api/learning/draft", {method: "POST", body: JSON.stringify({notes: `${l.site} chat "${l.title}":\n${l.summary}`, only_notes: true})});
-      learnTab = "posts"; localStorage.setItem("learnTab", "posts"); say("Entry written from that chat: its posts are under Posts.");
+      await api("/api/learning/draft", {method: "POST", body: JSON.stringify({notes: `${l.site} ${l.project_url ? "project" : "chat"} "${l.title}":\n${String(l.summary).replace(/^## (.*)$/gm, 'chat "$1":')}`, only_notes: true})});
+      learnTab = "posts"; localStorage.setItem("learnTab", "posts"); say(`Written from that ${l.project_url ? "project" : "chat"}: the posts are under Posts.`);
     } catch (e) { say(e.message, true); }
     return renderLearning();
   }

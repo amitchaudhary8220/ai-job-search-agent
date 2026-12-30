@@ -188,8 +188,8 @@ class LinkIn(BaseModel):
 
 @app.post("/api/learning/read-link")
 def learning_read_link(body: LinkIn, background: BackgroundTasks):
-    if not learning.CHAT_LINK_RE.match(body.url.strip()):
-        raise HTTPException(400, "Paste a ChatGPT or Claude chat link: chatgpt.com/c/..., chatgpt.com/share/..., claude.ai/chat/... or claude.ai/share/...")
+    if not learning.link_ok(body.url):
+        raise HTTPException(400, learning.LINK_HELP)
     if learning.READ_STATE["running"]:
         raise HTTPException(409, f"already reading {learning.READ_STATE['running']}")
     def run():

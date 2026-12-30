@@ -1077,6 +1077,19 @@ def test_read_one_chat_by_link_and_make_an_entry_from_it(monkeypatch):
     assert item["site"] == "ChatGPT" and "https://chatgpt.com/c/abc-123" in prompts[0] and "?model" not in prompts[0]
     assert "Never type" in prompts[0] and learning.link_reads()[0]["title"] == "Attention"
     assert learning.read_link("https://claude.ai/chat/0f1e2d")["site"] == "Claude"
+    # a whole project: newest chats, and a second read skips chats it already summarized
+    url = "https://chatgpt.com/g/g-p-6acb050dd020-learning-ai/project"
+    assert learning.link_ok(url) and learning.link_ok("https://claude.ai/project/0f1e") and not learning.link_ok("https://chatgpt.com/g/g-p-x/files")
+    prompts.clear()
+    monkeypatch.setattr(learning, "_browser_read", lambda p: prompts.append(p) or {"project": "Learning AI", "items": [
+        {"title": "Backprop", "summary": "- chain rule"}, {"title": "Attention", "summary": "- Q, K and V"}]})
+    proj = learning.read_link(url)
+    assert proj["title"] == "Learning AI (2 chats)" and proj["chats"] == ["Backprop", "Attention"] and "## Backprop" in proj["summary"]
+    assert "Never type" in prompts[0] and "none yet" in prompts[0] and url in prompts[0]
+    monkeypatch.setattr(learning, "_browser_read", lambda p: prompts.append(p) or {"project": "Learning AI", "items": []})
+    assert learning.read_link(url) == {} and '"Backprop", "Attention"' in prompts[-1]
+    assert learning.link_reads()[0]["title"] == "Learning AI (2 chats)"
+    monkeypatch.setattr(learning, "_browser_read", lambda p: prompts.append(p) or {"title": "Attention", "summary": "- Q, K and V\n- softmax over scores"})
     seen = {}
     _use_writer(monkeypatch, lambda day, m: seen.setdefault("m", m) and llm.LearningDraft(
         title="Attention", learned=["x"], built=[], linkedin_post="p #LearningInPublic #AI #LLM #NLP", x_post="x #buildinpublic #AI"))
