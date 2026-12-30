@@ -977,6 +977,7 @@ def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, mo
     e = c.post("/api/learning/draft", json={"notes": "Colab: trained a tiny MLP"}).json()
     assert "backprop" in seen["material"] and "tiny MLP" in seen["material"]
     assert e["title"] == "Backprop in PyTorch" and e["sources"] == "2 Claude Code messages, your pasted notes"
+    assert e["material"]["notes"] == ["Colab: trained a tiny MLP"] and len(e["material"]["claude"]) == 2   # the Summary section
     e = c.patch(f"/api/learning/{e['id']}", json={"x": "edited", "posted": "x"}).json()
     assert e["x"] == "edited" and e["x_posted_at"] and not e["linkedin_posted_at"]
     assert c.patch("/api/me", json={"x_url": "https://x.com/me"}).json()["x_url"] == "https://x.com/me"

@@ -50,6 +50,8 @@ def _ensure(con) -> None:
     con.execute(READS)
     if "slot" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
         con.execute("ALTER TABLE learning ADD COLUMN slot TEXT NOT NULL DEFAULT 'manual'")
+    if "material" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
+        con.execute("ALTER TABLE learning ADD COLUMN material TEXT NOT NULL DEFAULT '{}'")   # JSON: source -> what it gave
 
 
 def _me_file() -> Path:
@@ -273,7 +275,7 @@ def entries() -> list[dict]:
     out = []
     for r in rows:
         e = dict(r)
-        e["learned"], e["built"] = json.loads(e["learned"]), json.loads(e["built"])
+        e["learned"], e["built"], e["material"] = json.loads(e["learned"]), json.loads(e["built"]), json.loads(e.get("material") or "{}")
         out.append(e)
     return out
 
@@ -289,12 +291,13 @@ def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "man
         day = day or date.today().isoformat()
         start = datetime.fromisoformat(day)
         end = min(datetime.now(), start + timedelta(days=1))
-    parts, sources = [], []
+    parts, sources, by_source = [], [], {}
     if use_claude and on["claude"]:
         msgs = claude_messages(start, end)
         if msgs:
             parts.append("My messages in Claude Code sessions:\n" + "\n".join(f"- {m}" for m in msgs))
             sources.append(f"{len(msgs)} Claude Code messages")
+            by_source["claude"] = msgs
     if on["github"]:
         try:
             gh = github_activity(me()["github_user"], start, end)
@@ -303,23 +306,26 @@ def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "man
         if gh:
             parts.append("My GitHub activity:\n" + "\n".join(f"- {g}" for g in gh))
             sources.append(f"{len(gh)} GitHub events")
+            by_source["github"] = gh
     for src, text in reads_since(start).items():
         if on.get(src):
             parts.append({"chatgpt": "My ChatGPT learning chats (summaries):", "udemy": "My Udemy course progress:"}[src] + "\n" + text)
             sources.append({"chatgpt": "ChatGPT", "udemy": "Udemy"}[src])
+            by_source[src] = [x for x in text.splitlines() if x.strip()]
     if notes.strip():
         parts.append("My notes, ChatGPT chats or Colab work (pasted):\n" + notes.strip())
         sources.append("your pasted notes")
+        by_source["notes"] = [x for x in notes.strip().splitlines() if x.strip()][:40]
     if not parts:
         raise ValueError("Nothing to write from in that time: no Claude Code messages, GitHub activity or reads, and no notes. Paste your notes, or read ChatGPT / Udemy first.")
     material = "\n\n".join(parts)[:MAX_CHARS]
     d = llm.draft_learning(day, material)
     with db.connect() as con:
         _ensure(con)
-        cur = con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at, slot)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        cur = con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at, slot, material)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                           (day, d.title, json.dumps(d.learned), json.dumps(d.built), ", ".join(sources),
-                           d.linkedin_post, d.x_post, db.now(), slot))
+                           d.linkedin_post, d.x_post, db.now(), slot, json.dumps(by_source)))
         eid = cur.lastrowid
     return next(e for e in entries() if e["id"] == eid)
 
