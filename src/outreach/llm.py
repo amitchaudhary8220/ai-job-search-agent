@@ -422,6 +422,41 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
             f"\n\n{signature(short=True)}")
 
 
+# ---------- learning log: posts about what you learned ----------
+
+class LearningDraft(BaseModel):
+    title: str
+    learned: list[str]
+    built: list[str]
+    linkedin_post: str
+    x_post: str
+
+
+LEARNING_SYSTEM = """You turn one day of a software engineer's learning into a short learning-log entry and two posts
+that they will read, edit and publish themselves. They are a backend engineer (Node.js, TypeScript, MongoDB) moving into
+GenAI and ML, and they post to show what they are learning.
+
+The material is their own messages from coding sessions with an AI assistant, plus notes or ChatGPT chats they pasted.
+Use ONLY what the material shows. Never invent results, numbers, tools or projects.
+
+Return JSON with:
+- title: what the day was about, at most 8 words (e.g. "Fine-tuning a small transformer in PyTorch").
+- learned: 2-5 concepts they learned or understood, one short plain sentence each.
+- built: 0-4 things they built or got working, one short sentence each; [] if they only studied.
+- linkedin_post: 60-140 words, first person. A plain first line that makes people read on (no clickbait), then what
+  they learned in 2-4 short lines or bullets ("- "), then one honest takeaway or question. Say "I'm learning",
+  "I built", "I tried": never claim expertise. 2-3 relevant hashtags on the last line. At most one emoji.
+- x_post: at most 260 characters, first person, one concrete thing learned or built, 1-2 hashtags.
+
+Leave out entirely: their employer, colleagues, clients, internal or work projects and anything that looks
+confidential; job hunting and job applications; personal matters; keys, URLs and file paths. If the material is
+mostly about those, write only about the general technical concepts in it."""
+
+
+def draft_learning(day: str, material: str) -> LearningDraft:
+    return ask_json(LEARNING_SYSTEM, f"Day: {day}\n\n{material}", LearningDraft, temperature=0.5)
+
+
 # ---------- job 4: answer an HR's reply ----------
 
 REPLY_SYSTEM = """You write a job seeker's answer to a person at a company who replied to the seeker's job application email.

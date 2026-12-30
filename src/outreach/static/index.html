@@ -88,6 +88,28 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 
 /* panels, overview */
 .panel{border:1px solid var(--rule);border-radius:14px;padding:20px 22px;background:var(--bg)}
+.learn-top{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:18px;margin-bottom:22px}
+@media (max-width:900px){.learn-top{grid-template-columns:1fr}}
+.learn-me label{display:block;font-size:13px;color:var(--muted);margin:10px 0}
+.learn-me label input{margin-top:5px}
+.learn-links{display:flex;gap:14px;margin:4px 0 12px;font-size:14px}
+.learn-new p{margin:0 0 12px;font-size:14px;line-height:1.55}
+.learn-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
+.learn-row input[type=date]{width:auto}
+.learn-check{display:flex;align-items:center;gap:8px;font-size:14px;margin-right:auto}
+.learn-check input{width:auto}
+.learn-card{margin-bottom:18px}
+.learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.learn-head h3{margin:4px 0 8px;font-size:19px}
+.learn-body{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:22px}
+@media (max-width:900px){.learn-body{grid-template-columns:1fr}}
+.learn-body h4{margin:8px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.learn-body ul{margin:0 0 8px;padding-left:18px;line-height:1.6;font-size:14.5px}
+.learn-posts{display:grid;gap:14px}
+.learn-post-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.learn-post .count{color:var(--muted)}.learn-post .count.over{color:#dc2626;font-weight:600}
+.pill.posted{background:color-mix(in srgb,var(--good,#16a34a) 15%,transparent);color:var(--good,#16a34a)}
+button.sure{color:#dc2626}
 .panel h2{font-size:15px;font-weight:600;margin:0 0 14px;display:flex;align-items:center;gap:8px}
 .panel > p{margin:0 0 12px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px;align-items:start}
@@ -337,6 +359,8 @@ button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
     <a href="/find" data-nav="find">Find jobs</a>
     <a href="/sites" data-nav="sites">Hiring sites</a>
     <a href="/explore" data-nav="explore">Explore</a>
+    <span class="group">Me</span>
+    <a href="/learning" data-nav="learning">Learning log</a>
     <span class="group">App</span>
     <a href="/settings" data-nav="settings">Settings</a>
   </nav>
@@ -467,6 +491,29 @@ button.confirm{background:var(--warn);border-color:var(--warn);color:#fff}
     <div class="explore-sec"><h2>Who posts most in your feed</h2><p>The companies with the most jobs among the ones the app collected.</p><div class="toplist" id="topCompanies"></div></div>
   </section>
 
+  <section id="learning" hidden>
+    <div class="learn-top">
+      <div class="panel learn-me">
+        <h2>Where you post</h2>
+        <label>LinkedIn profile<input id="meLinkedin" placeholder="https://www.linkedin.com/in/…"></label>
+        <label>X profile<input id="meX" placeholder="https://x.com/…"></label>
+        <div class="learn-links" id="meLinks"></div>
+        <button id="meSave">Save links</button>
+      </div>
+      <div class="panel learn-new">
+        <h2>Write today's entry</h2>
+        <p class="muted">Claude reads your own messages from today's Claude Code sessions, plus anything you paste here: a ChatGPT chat, Colab notes, what you practised. It drafts a LinkedIn post and an X post; you edit them and post them yourself.</p>
+        <textarea id="learnNotes" rows="6" placeholder="Optional: paste a ChatGPT chat or your notes from today…"></textarea>
+        <div class="learn-row">
+          <label class="learn-check"><input type="checkbox" id="learnClaude" checked> Include today's Claude Code sessions</label>
+          <input type="date" id="learnDay">
+          <button class="primary" id="learnDraft">Draft entry and posts</button>
+        </div>
+      </div>
+    </div>
+    <div id="learnList"></div>
+  </section>
+
   <section id="settings" hidden>
     <div class="two">
       <div class="panel"><h2>How it runs</h2><dl class="kv" id="kv"></dl></div>
@@ -504,6 +551,7 @@ const PAGES = {
   skipped: ["Skipped", "Jobs you skipped, weak matches and bounced emails. Restore brings one back."],
   all: ["All jobs", "Every job the app has seen."],
   find: ["Find jobs", (s) => `Claude reads ${readers(s)} in its own Brave tab. That uses your Claude plan, so it reads ${s.collect_min_gap_hours ? `at most once every ${s.collect_min_gap_hours} hours` : "on every click"}. The job boards are read without Claude: only new jobs use tokens. Both run on their own at ${s.schedule.night || "night"}.`],
+  learning: ["Learning log", "What you learn each day, turned into posts for LinkedIn and X. Nothing is posted for you: copy, open, post, then mark it posted."],
   explore: ["Explore", "For fun and for planning: what the market wants and pays, big tech, AI labs and Indian product firms, the skills your job posts ask for, and who posts most."],
   sites: ["Hiring sites", "The platforms worth your time for backend and GenAI roles in India, best first. The app reads the ones marked Automatic; on the rest you apply yourself."],
   settings: ["Settings", "How the app runs, and the resume it attaches. Change a setting in .env, then run job-outreach restart."],
@@ -569,6 +617,7 @@ function showPage(s) {
   $("find").hidden = page !== "find";
   $("settings").hidden = page !== "settings";
   $("explore").hidden = page !== "explore";
+  $("learning").hidden = page !== "learning";
   $("list").hidden = !LIST_PAGES.includes(page);
 }
 
@@ -924,6 +973,87 @@ function countUp(els) {
     requestAnimationFrame(step);
   }
 }
+// ---- Learning log ----
+const X_LIMIT = 280;
+const learnUrl = {
+  linkedin: (t) => "https://www.linkedin.com/feed/?shareActive=true&text=" + encodeURIComponent(t),
+  x: (t) => "https://x.com/intent/post?text=" + encodeURIComponent(t),
+};
+async function renderLearning() {
+  const d = await api("/api/learning");
+  if (document.activeElement?.closest?.("#learning")) return;          // don't wipe what you're typing
+  $("meLinkedin").value = d.me.linkedin_url || ""; $("meX").value = d.me.x_url || "";
+  $("meLinks").innerHTML = [["LinkedIn", d.me.linkedin_url], ["X", d.me.x_url]].filter((x) => x[1])
+    .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">Your ${n} ↗</a>`).join("");
+  if (!$("learnDay").value) $("learnDay").value = new Date().toLocaleDateString("en-CA");
+  $("learnList").innerHTML = d.entries.length ? d.entries.map(learnCard).join("")
+    : `<div class="empty">No entries yet. Write today's: Claude reads today's Claude Code sessions and anything you paste.</div>`;
+}
+function learnCard(e) {
+  const day = new Date(e.day + "T00:00").toLocaleDateString("en-IN", {weekday: "short", day: "numeric", month: "short"});
+  const list = (h, xs) => xs.length ? `<h4>${h}</h4><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const post = (site, label, text, at) => `
+    <div class="learn-post" data-site="${site}">
+      <div class="learn-post-h"><b>${label}</b>
+        ${site === "x" ? `<small class="count${text.length > X_LIMIT ? " over" : ""}">${text.length}/${X_LIMIT}</small>` : ""}
+        ${at ? `<span class="pill posted">Posted ${new Date(at).toLocaleDateString("en-IN", {day: "numeric", month: "short"})}</span>` : ""}</div>
+      <textarea rows="${site === "x" ? 3 : 8}" data-edit="${site}">${esc(text)}</textarea>
+      <div class="learn-row">
+        <button class="primary" data-share="${site}">Copy &amp; open ${label} ↗</button>
+        ${at ? `<button class="ghost" data-unposted="${site}">Not posted</button>` : `<button data-posted="${site}">Mark posted</button>`}
+      </div>
+    </div>`;
+  return `<article class="panel learn-card" data-id="${e.id}">
+    <div class="learn-head"><div><small class="muted">${esc(day)} · from ${esc(e.sources || "notes")}</small><h3>${esc(e.title)}</h3></div>
+      <button class="ghost" data-del="${e.id}" title="Delete this entry">Delete</button></div>
+    <div class="learn-body"><div>${list("Learned", e.learned)}${list("Built", e.built)}</div>
+      <div class="learn-posts">${post("linkedin", "LinkedIn", e.linkedin, e.linkedin_posted_at)}${post("x", "X", e.x, e.x_posted_at)}</div></div>
+  </article>`;
+}
+$("meSave").onclick = async () => {
+  await api("/api/me", {method: "PATCH", body: JSON.stringify({linkedin_url: $("meLinkedin").value, x_url: $("meX").value})});
+  $("meSave").blur(); say("Links saved."); renderLearning();
+};
+$("learnDraft").onclick = async () => {
+  const b = $("learnDraft"); b.disabled = true; b.textContent = "Claude is writing… (about 30 s)";
+  try {
+    await api("/api/learning/draft", {method: "POST", body: JSON.stringify({day: $("learnDay").value, notes: $("learnNotes").value, use_claude: $("learnClaude").checked})});
+    $("learnNotes").value = ""; b.blur(); say("Entry written. Edit the posts, then copy and post them yourself.");
+  } catch (e) { say(e.message, true); }
+  finally { b.disabled = false; b.textContent = "Draft entry and posts"; }
+  renderLearning();
+};
+$("learnList").addEventListener("input", (ev) => {
+  const t = ev.target.closest("textarea[data-edit='x']"); if (!t) return;
+  const c = t.closest(".learn-post").querySelector(".count");
+  c.textContent = `${t.value.length}/${X_LIMIT}`; c.classList.toggle("over", t.value.length > X_LIMIT);
+});
+$("learnList").addEventListener("change", async (ev) => {
+  const t = ev.target.closest("textarea[data-edit]"); if (!t) return;
+  const id = t.closest(".learn-card").dataset.id;
+  await api(`/api/learning/${id}`, {method: "PATCH", body: JSON.stringify({[t.dataset.edit]: t.value})});
+});
+$("learnList").addEventListener("click", async (ev) => {
+  const card = ev.target.closest(".learn-card"); if (!card) return;
+  const id = card.dataset.id, b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.share) {
+    const site = b.dataset.share, text = card.querySelector(`textarea[data-edit="${site}"]`).value;
+    await api(`/api/learning/${id}`, {method: "PATCH", body: JSON.stringify({[site]: text})});
+    try { await navigator.clipboard.writeText(text); } catch {}
+    open(learnUrl[site](text), "_blank", "noopener");
+    say(site === "x" ? "Copied and opened X with the post filled in: check it, then press Post." : "Copied and opened LinkedIn: if the box is empty, press ⌘V. Then press Post.");
+    return;
+  }
+  if (b.dataset.posted || b.dataset.unposted) {
+    await api(`/api/learning/${id}`, {method: "PATCH", body: JSON.stringify(b.dataset.posted ? {posted: b.dataset.posted} : {unposted: b.dataset.unposted})});
+    return renderLearning();
+  }
+  if (b.dataset.del) {
+    if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Click again to delete"; return; }
+    await api(`/api/learning/${id}`, {method: "DELETE"}); renderLearning();
+  }
+});
+
 async function renderExplore(force) {
   if (!exploreData || force) exploreData = await api("/api/explore");
   if (force) countUp(document.querySelectorAll("#explore .stats b"));
@@ -1011,6 +1141,7 @@ async function refresh(force = false) {
   else if (page === "find") renderFind(s);
   else if (page === "settings") { renderSettings(s); renderResumes(); }
   else if (page === "explore") await renderExplore(force);
+  else if (page === "learning") await renderLearning();
   else await loadLeads(force);
 }
 

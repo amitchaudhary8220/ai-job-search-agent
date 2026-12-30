@@ -50,6 +50,8 @@ class Settings:
     sender_name: str = field(default_factory=lambda: _env("SENDER_NAME"))
     sender_phone: str = field(default_factory=lambda: _env("SENDER_PHONE"))
     sender_linkedin: str = field(default_factory=lambda: _env("SENDER_LINKEDIN"))
+    # Learning log: today's Claude Code sessions are read from here (your own messages only)
+    claude_projects_dir: Path = field(default_factory=lambda: Path(_env("CLAUDE_PROJECTS_DIR") or Path.home() / ".claude" / "projects"))
 
     # Gmail: an App Password (Google Account > Security > App passwords), never your real password
     gmail_address: str = field(default_factory=lambda: _env("GMAIL_ADDRESS"))

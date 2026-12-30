@@ -944,3 +944,45 @@ def test_a_same_day_reread_stops_at_posts_already_seen():
     assert "older than 4h" in p and "{{SINCE}}" not in p
     collector._reads_file().write_text(at(30))
     assert "older than" not in collector.build_prompt("24h", 25)   # the night read is unchanged
+
+
+def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, monkeypatch):
+    import json as _json
+    from datetime import date, datetime, timezone
+    from fastapi.testclient import TestClient
+    from outreach import app as app_mod, learning
+    today = date.today().isoformat()
+    now_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    proj = tmp_path / "projects" / "-Users-me-code-pylings"
+    proj.mkdir(parents=True)
+    rows = [{"type": "user", "timestamp": now_utc, "message": {"content": "how does backprop work in a pytorch nn.Linear layer?"}},
+            {"type": "user", "timestamp": now_utc, "message": {"content": "<system-reminder>ignore me</system-reminder>"}},
+            {"type": "user", "timestamp": now_utc, "message": {"content": [{"type": "tool_result", "content": "x"}]}},
+            {"type": "user", "timestamp": now_utc, "message": {"content": [{"type": "text", "text": "<ide_opened_file>x</ide_opened_file>"},
+                                                                         {"type": "text", "text": "what is a transformer attention head?"}]}},
+            {"type": "assistant", "timestamp": now_utc, "message": {"content": "an answer"}},
+            {"type": "user", "timestamp": "2020-01-01T10:00:00Z", "message": {"content": "an old question from another day"}}]
+    (proj / "s.jsonl").write_text("\n".join(_json.dumps(r) for r in rows))
+    monkeypatch.setattr(settings, "claude_projects_dir", tmp_path / "projects")
+    msgs = learning.claude_messages(today)
+    assert msgs == ["[pylings] how does backprop work in a pytorch nn.Linear layer?", "[pylings] what is a transformer attention head?"]
+
+    seen = {}
+    def fake(day, material):
+        seen["material"] = material
+        return llm.LearningDraft(title="Backprop in PyTorch", learned=["How autograd computes gradients."], built=[],
+                                 linkedin_post="Today I learned how backprop works in PyTorch.\n\n#PyTorch", x_post="Learned backprop in PyTorch #PyTorch")
+    monkeypatch.setattr(llm, "draft_learning", fake)
+    c = TestClient(app_mod.app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000))
+    e = c.post("/api/learning/draft", json={"notes": "Colab: trained a tiny MLP"}).json()
+    assert "backprop" in seen["material"] and "tiny MLP" in seen["material"]
+    assert e["title"] == "Backprop in PyTorch" and e["sources"] == "2 Claude Code messages, your pasted notes"
+    e = c.patch(f"/api/learning/{e['id']}", json={"x": "edited", "posted": "x"}).json()
+    assert e["x"] == "edited" and e["x_posted_at"] and not e["linkedin_posted_at"]
+    assert c.patch("/api/me", json={"x_url": "https://x.com/me"}).json()["x_url"] == "https://x.com/me"
+    assert c.get("/api/learning").json()["me"]["x_url"] == "https://x.com/me"
+    # nothing to write from: a clear error, no Claude call
+    monkeypatch.setattr(settings, "claude_projects_dir", tmp_path / "none")
+    r = c.post("/api/learning/draft", json={"notes": ""})
+    assert r.status_code == 400 and "Nothing to write from" in r.json()["detail"]
+    assert c.get("/learning").status_code == 200

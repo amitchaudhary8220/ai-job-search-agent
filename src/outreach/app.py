@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from . import collector, db, pipeline
+from . import collector, db, learning, pipeline
 from .config import settings
 
 STATIC = Path(__file__).parent / "static"
@@ -128,7 +128,7 @@ class ResumeEdit(BaseModel):
 # ---------- page + state ----------
 
 # The app's pages: one file, and the page shows the part its address names (/review, /history...).
-PAGES = {"review", "approved", "apply", "replies", "history", "skipped", "all", "find", "sites", "explore", "settings"}
+PAGES = {"review", "approved", "apply", "replies", "history", "skipped", "all", "find", "sites", "explore", "learning", "settings"}
 
 
 @app.get("/")
@@ -145,6 +145,56 @@ def get_explore():
 @app.get("/api/trends")
 def get_trends():
     return pipeline.trends()
+
+
+@app.get("/api/learning")
+def learning_list():
+    return {"entries": learning.entries(), "me": learning.me()}
+
+
+class LearningIn(BaseModel):
+    day: str | None = None
+    notes: str = ""
+    use_claude: bool = True
+
+
+@app.post("/api/learning/draft")
+def learning_draft(body: LearningIn):
+    try:
+        return learning.draft(body.day, body.notes, body.use_claude)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class LearningEdit(BaseModel):
+    linkedin: str | None = None
+    x: str | None = None
+    posted: str | None = None
+    unposted: str | None = None
+
+
+@app.patch("/api/learning/{eid}")
+def learning_edit(eid: int, body: LearningEdit):
+    try:
+        return learning.update(eid, body.linkedin, body.x, body.posted, body.unposted)
+    except KeyError:
+        raise HTTPException(404, "no such entry")
+
+
+@app.delete("/api/learning/{eid}")
+def learning_delete(eid: int):
+    learning.delete(eid)
+    return {"ok": True}
+
+
+class MeIn(BaseModel):
+    linkedin_url: str | None = None
+    x_url: str | None = None
+
+
+@app.patch("/api/me")
+def me_edit(body: MeIn):
+    return learning.save_me(body.linkedin_url, body.x_url)
 
 
 @app.get("/{page}")
