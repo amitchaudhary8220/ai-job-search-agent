@@ -149,7 +149,7 @@ def get_trends():
 
 @app.get("/api/learning")
 def learning_list():
-    return {"entries": learning.entries(), "me": learning.me(), "status": learning.sources_status()}
+    return {"entries": learning.entries(), "batches": learning.batches(), "me": learning.me(), "status": learning.sources_status()}
 
 
 @app.post("/api/learning/read/{source}")

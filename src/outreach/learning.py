@@ -36,22 +36,32 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS learning (
     linkedin_posted_at TEXT,
     x_posted_at TEXT,
     created_at  TEXT NOT NULL)"""
+BATCHES = """CREATE TABLE IF NOT EXISTS learning_batches (
+    id          INTEGER PRIMARY KEY,
+    day         TEXT NOT NULL,
+    slot        TEXT NOT NULL,
+    summaries   TEXT NOT NULL,       -- JSON: source label -> its summary (the Summary section)
+    created_at  TEXT NOT NULL)"""
 READS = """CREATE TABLE IF NOT EXISTS learning_reads (
     id      INTEGER PRIMARY KEY,
     source  TEXT NOT NULL,          -- chatgpt | udemy
     at      TEXT NOT NULL,
     data    TEXT NOT NULL,          -- JSON as Claude returned it (chatgpt: items, udemy: courses)
     text    TEXT NOT NULL DEFAULT '')   -- what goes to the writer: new chats, or progress since the last read"""
-MAX_CHARS = 14000          # what goes to Claude: enough for a day, cheap
+SRC_LABEL = {"claude": "Claude Code", "github": "GitHub", "chatgpt": "ChatGPT", "udemy": "Udemy",
+             "link": "Chats you picked", "notes": "Your notes"}
 
 
 def _ensure(con) -> None:
     con.execute(SCHEMA)
     con.execute(READS)
+    con.execute(BATCHES)
     if "slot" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
         con.execute("ALTER TABLE learning ADD COLUMN slot TEXT NOT NULL DEFAULT 'manual'")
     if "material" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
         con.execute("ALTER TABLE learning ADD COLUMN material TEXT NOT NULL DEFAULT '{}'")   # JSON: source -> what it gave
+    if "batch_id" not in [r[1] for r in con.execute("PRAGMA table_info(learning)")]:
+        con.execute("ALTER TABLE learning ADD COLUMN batch_id INTEGER")
 
 
 def _me_file() -> Path:
@@ -306,6 +316,14 @@ def sources_status() -> dict:
             "links": link_reads()}
 
 
+def batches(limit: int = 30) -> list[dict]:
+    with db.connect() as con:
+        _ensure(con)
+        rows = con.execute("SELECT * FROM learning_batches ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        ids = {r["id"]: [x["id"] for x in con.execute("SELECT id FROM learning WHERE batch_id = ? ORDER BY id", (r["id"],))] for r in rows}
+    return [{**dict(r), "summaries": json.loads(r["summaries"]), "entry_ids": ids[r["id"]]} for r in rows]
+
+
 def entries() -> list[dict]:
     with db.connect() as con:
         _ensure(con)
@@ -357,19 +375,38 @@ def draft(day: str | None, notes: str, use_claude: bool = True, slot: str = "man
     if notes.strip():
         parts.append("My notes, ChatGPT chats or Colab work (pasted):\n" + notes.strip())
         sources.append("your pasted notes")
-        by_source["notes"] = [x for x in notes.strip().splitlines() if x.strip()][:40]
+        by_source["notes"] = [x for x in notes.strip().splitlines() if x.strip()]
     if not parts:
         raise ValueError("Nothing to write from in that time: no Claude Code messages, GitHub activity or reads, and no notes. Paste your notes, or read ChatGPT / Udemy first.")
-    material = "\n\n".join(parts)[:MAX_CHARS]
-    d = llm.draft_learning(day, material)
+    # Step 1: a summary per source. Long raw material (your Claude Code messages, pasted notes) gets one cheap
+    # summarizing call so nothing is cut off at random; short or already-summarized sources are used as they are.
+    summaries = {}
+    for key, lines in by_source.items():
+        text = "\n".join(lines)
+        if key in ("claude", "notes") or len(text) > 3000:
+            text = llm.summarize_source(SRC_LABEL[key], text)
+        if text.strip():
+            summaries[SRC_LABEL[key]] = text.strip()
+    if not summaries:
+        raise ValueError("Nothing worth a post in that time: the sources had no learning in them (work chores and job hunting are left out).")
+    # Step 2: merge what belongs together into topics, one LinkedIn + X post each (separate topics, separate posts)
+    topics = llm.plan_posts(day, summaries)
+    if not topics:
+        raise ValueError("Claude found nothing worth posting in that material. Add notes, or read a chat first.")
     with db.connect() as con:
         _ensure(con)
-        cur = con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at, slot, material)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                          (day, d.title, json.dumps(d.learned), json.dumps(d.built), ", ".join(sources),
-                           d.linkedin_post, d.x_post, db.now(), slot, json.dumps(by_source)))
-        eid = cur.lastrowid
-    return next(e for e in entries() if e["id"] == eid)
+        bid = con.execute("INSERT INTO learning_batches (day, slot, summaries, created_at) VALUES (?, ?, ?, ?)",
+                          (day, slot, json.dumps(summaries), db.now())).lastrowid
+        ids = []
+        for d in topics:
+            used = {k: v for k, v in summaries.items() if k in d.sources} or summaries
+            ids.append(con.execute("""INSERT INTO learning (day, title, learned, built, sources, linkedin, x, created_at, slot, material, batch_id)
+                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   (day, d.title, json.dumps(d.learned), json.dumps(d.built), " + ".join(d.sources) or ", ".join(sources),
+                                    d.linkedin_post, d.x_post, db.now(), slot,
+                                    json.dumps({k: [x for x in v.splitlines() if x.strip()] for k, v in used.items()}), bid)).lastrowid)
+    got = {e["id"]: e for e in entries()}
+    return {"batch": bid, "entries": [got[i] for i in ids]}
 
 
 def update(eid: int, linkedin: str | None = None, x: str | None = None, posted: str | None = None,
@@ -406,7 +443,7 @@ def batch(slot: str) -> dict:
                 log["reads"][src] = f"failed: {e}"
     try:
         e = draft(None, "", True, slot)
-        log["entry"] = e["title"]
+        log["entry"] = "; ".join(x["title"] for x in e["entries"])
     except ValueError as e:
         log["entry"] = None
         log["note"] = str(e)

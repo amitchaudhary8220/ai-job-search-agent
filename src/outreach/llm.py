@@ -424,43 +424,83 @@ def followup_body(lead: dict, first_sent_at: str) -> str:
 
 # ---------- learning log: posts about what you learned ----------
 
-class LearningDraft(BaseModel):
+class LearningDraft(BaseModel):          # one topic: its summary and its two posts
     title: str
+    sources: list[str] = []
     learned: list[str]
     built: list[str]
     linkedin_post: str
     x_post: str
 
 
-LEARNING_SYSTEM = """You turn one day of a software engineer's learning into a short learning-log entry and two posts
-that they will read, edit and publish themselves. They are a backend engineer (Node.js, TypeScript, MongoDB) moving into
-GenAI and ML, and they post to show what they are learning.
+class LearningPlan(BaseModel):
+    topics: list[LearningDraft]
 
-The material is their own messages from coding sessions with an AI assistant, plus notes or ChatGPT chats they pasted.
-Use ONLY what the material shows. Never invent results, numbers, tools or projects.
 
-Return JSON with:
-- title: what the day was about, at most 8 words (e.g. "Fine-tuning a small transformer in PyTorch").
-- learned: 2-5 concepts they learned or understood, one short plain sentence each.
-- built: 0-4 things they built or got working, one short sentence each; [] if they only studied.
-- linkedin_post: 60-140 words, first person. A plain first line that makes people read on (no clickbait), then what
-  they learned in 2-4 short lines or bullets ("- "), then one honest takeaway or question. Say "I'm learning",
-  "I built", "I tried": never claim expertise. At most one emoji. End with a line of 4-5 hashtags (see below).
-- x_post: at most 260 characters INCLUDING its hashtags, first person, one concrete thing learned or built,
-  ending with 2-3 hashtags (see below).
+class SourceSummary(BaseModel):
+    summary: str
+
+
+SOURCE_SUMMARY_SYSTEM = """You summarize one source of a software engineer's learning for one day, so a writer can
+later turn it into posts. The engineer is a backend developer (Node.js, TypeScript) moving into GenAI and ML.
+
+Write 3-8 bullets, each starting "- ", each a complete thought a reader understands on its own: what they learned,
+understood, got stuck on, or built. Keep related details together in one bullet rather than cutting them up. Use only
+what the text shows.
+
+Leave out: their employer, colleagues, clients, internal or work projects and anything that looks confidential;
+job hunting and job applications; personal matters; keys, tokens, URLs and file paths; routine app chores (fixing a
+button, a deploy) unless they taught something. If nothing in it is learning, answer with an empty summary."""
+
+LEARNING_SYSTEM = """You turn one day of a software engineer's learning into posts that they will read, edit and
+publish themselves on LinkedIn and X. They are a backend engineer (Node.js, TypeScript, MongoDB) moving into GenAI and
+ML, and they post to show what they are learning and to reach more people.
+
+You get a summary from each source (coding sessions, ChatGPT chats, Udemy, GitHub, chats they picked, their notes).
+
+1. Group the material into TOPICS. Items about the same thing from different sources belong to ONE topic: merge them
+   into one coherent story (e.g. a ChatGPT chat explaining attention + the notebook where they coded it). Different
+   things are different topics. At most 3 topics; leave out small one-off items that would make a thin post.
+2. For each topic return:
+- title: at most 8 words.
+- sources: which sources it draws on, e.g. ["ChatGPT", "Claude Code"].
+- learned: 2-5 concepts, one plain sentence each. built: 0-4 things built or got working; [] if only studied.
+- linkedin_post: 70-150 words. Open with a specific, concrete first line (a moment, a surprise or a problem), not a
+  generic hook. Then what happened and what they learned, in short paragraphs or 2-4 "- " lines, with at least one real
+  detail from the material. End with an honest takeaway or a genuine question to readers. Then the hashtag line.
+- x_post: at most 260 characters INCLUDING hashtags: one concrete thing, conversational, then the hashtags.
+
+Pick the shape that fits each topic, the way good dev.to and Medium learning posts do:
+- "TIL": one small, concrete thing they learned and why it matters (best for X and short LinkedIn posts).
+- Story: the problem or question -> what they tried -> what finally worked -> the takeaway.
+- "N things that clicked": for a study day, 2-3 points, each with a concrete example.
+One idea per post. Short paragraphs (1-2 sentences). Show, don't announce: a real detail (an error, a number from
+the material, a line of reasoning) beats an adjective. Write for a developer one step behind them.
+
+Sound like a person, not an AI: first person, contractions, plain words, varied sentence length, a little
+personality; it's fine to admit what was hard. Never use: "delve", "dive into", "unlock", "game-changer",
+"journey", "excited to share", "thrilled", "I'm happy to announce", "in today's fast-paced world", "let's",
+"harness", "leverage", "seamless", "robust", em dashes, or emoji lists. At most one emoji per post.
+Say "I'm learning", "I built", "I tried": never claim expertise. Use ONLY what the material shows: never invent
+results, numbers, tools or projects.
 
 Hashtags (always include them: they are how new people find these posts). Use the widely followed tags on each
 platform, matched to the topic, written exactly like this:
-- LinkedIn: one community tag (#LearningInPublic or #100DaysOfCode), then 3-4 topic tags from: #AI #ArtificialIntelligence
-  #MachineLearning #DeepLearning #GenerativeAI #GenAI #LLM #AIAgents #RAG #PyTorch #Python #DataScience #NLP
-  #SoftwareEngineering #BackendDevelopment #NodeJS #TypeScript #OpenSource #VoiceAI #Developers
-- X: one community tag (#buildinpublic or #100DaysOfCode), then 1-2 topic tags from: #AI #MachineLearning #LLM #GenAI
-  #AIAgents #PyTorch #Python #DeepLearning #RAG #DevCommunity #OpenSource
+- LinkedIn: 4-5 tags: one community tag (#LearningInPublic or #100DaysOfCode), then 3-4 topic tags from: #AI
+  #ArtificialIntelligence #MachineLearning #DeepLearning #GenerativeAI #GenAI #LLM #AIAgents #RAG #PyTorch #Python
+  #DataScience #NLP #SoftwareEngineering #BackendDevelopment #NodeJS #TypeScript #OpenSource #VoiceAI #Developers
+- X: 2-3 tags: one community tag (#buildinpublic or #100DaysOfCode), then 1-2 topic tags from: #AI #MachineLearning
+  #LLM #GenAI #AIAgents #PyTorch #Python #DeepLearning #RAG #DevCommunity #OpenSource
 Never invent niche or joke tags, never more than the counts above.
 
-Leave out entirely: their employer, colleagues, clients, internal or work projects and anything that looks
-confidential; job hunting and job applications; personal matters; keys, URLs and file paths. If the material is
-mostly about those, write only about the general technical concepts in it."""
+Leave out entirely: their employer, colleagues, clients, internal or work projects, job hunting, personal matters,
+keys, URLs and file paths. If nothing is worth a post, return {"topics": []}."""
+
+
+def summarize_source(source: str, text: str) -> str:
+    """One cheap call per long source, so nothing is cut off at random before the writer sees it."""
+    return ask_json(SOURCE_SUMMARY_SYSTEM, f"Source: {source}\n\n{text[:30000]}", SourceSummary,
+                    model=settings.score_model).summary.strip()
 
 
 HASHTAG_RE = re.compile(r"#\w+")
@@ -487,12 +527,15 @@ def ensure_hashtags(text: str, platform: str, topic: str = "") -> str:
     return text.rstrip() + "\n\n" + " ".join(add)
 
 
-def draft_learning(day: str, material: str) -> LearningDraft:
-    d = ask_json(LEARNING_SYSTEM, f"Day: {day}\n\n{material}", LearningDraft, temperature=0.5)
-    topic = " ".join([d.title, *d.learned, *d.built])
-    d.linkedin_post = ensure_hashtags(d.linkedin_post, "linkedin", topic)
-    d.x_post = ensure_hashtags(d.x_post, "x", topic)
-    return d
+def plan_posts(day: str, summaries: dict[str, str]) -> list[LearningDraft]:
+    """Group the per-source summaries into topics and write one LinkedIn + X post per topic."""
+    material = "\n\n".join(f"From {k}:\n{v}" for k, v in summaries.items() if v.strip())
+    topics = ask_json(LEARNING_SYSTEM, f"Day: {day}\n\n{material}", LearningPlan, temperature=0.6).topics[:3]
+    for d in topics:
+        topic = " ".join([d.title, *d.learned, *d.built])
+        d.linkedin_post = ensure_hashtags(d.linkedin_post, "linkedin", topic)
+        d.x_post = ensure_hashtags(d.x_post, "x", topic)
+    return topics
 
 
 # ---------- job 4: answer an HR's reply ----------

@@ -109,6 +109,10 @@ button.ghost:hover,.btn.ghost:hover{color:var(--ink)}
 .learn-bysrc details{border:1px solid var(--rule);border-radius:8px;padding:8px 12px;margin-bottom:8px}
 .learn-bysrc summary{cursor:pointer}
 .learn-bysrc ul{margin:8px 0 2px;font-size:14px}
+.learn-batch .learn-body{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.learn-merged .learn-topic{border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin-bottom:12px}
+.learn-merged ul{margin:6px 0;padding-left:18px;font-size:14px;line-height:1.55}
+.learn-merged p{margin:4px 0;font-size:13.5px}
 .learn-src{margin-bottom:22px}
 .learn-src-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .learn-src-h h2{margin:0}
@@ -1060,11 +1064,33 @@ async function renderLearning() {
   const toPost = d.entries.filter((e) => !e.linkedin_posted_at || !e.x_posted_at).length;
   $("learnTabs").innerHTML = [["summary", "Summary", "what you learned, by source"], ["posts", "Posts", toPost ? `${toPost} to post` : "drafted by Claude"]]
     .map(([k, n, sub]) => `<button class="${learnTab === k ? "on" : ""}" data-tab="${k}"><b>${n}</b><small>${sub}</small></button>`).join("");
-  $("learnList").innerHTML = d.entries.length ? d.entries.map(learnTab === "summary" ? summaryCard : learnCard).join("")
+  const byId = Object.fromEntries(d.entries.map((e) => [e.id, e]));
+  const html = learnTab === "summary"
+    ? d.batches.map((b) => batchCard(b, byId)).join("") + d.entries.filter((e) => !e.batch_id).map(summaryCard).join("")
+    : d.entries.map(learnCard).join("");
+  $("learnList").innerHTML = d.entries.length ? html
     : `<div class="empty">No entries yet. Write one now, or wait for the ${d.status.schedule.day} batch.</div>`;
 }
 let learnTab = localStorage.getItem("learnTab") || "summary";
 const SRC_NAME = {claude: "Claude Code", github: "GitHub", chatgpt: "ChatGPT", udemy: "Udemy", link: "Chats you picked", notes: "Your notes"};
+function batchCard(b, byId) {
+  const day = new Date(b.day + "T00:00").toLocaleDateString("en-IN", {weekday: "short", day: "numeric", month: "short"});
+  const bullets = (t) => `<ul>${String(t).split("\n").map((x) => x.replace(/^-\s*/, "").trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const posts = b.entry_ids.map((i) => byId[i]).filter(Boolean);
+  return `<article class="panel learn-card learn-batch">
+    <div class="learn-head"><div><small class="muted">${esc(day)} · ${b.slot === "day" ? "day batch" : b.slot === "night" ? "night batch" : "written by you"}</small>
+      <h3>${Object.keys(b.summaries).length} sources, merged into ${posts.length} ${posts.length === 1 ? "post" : "posts"}</h3></div>
+      <button class="ghost" data-goposts>See the posts →</button></div>
+    <div class="learn-body">
+      <div class="learn-bysrc"><h4>1 · What each source gave</h4>${Object.entries(b.summaries).map(([k, v]) =>
+        `<details open><summary><b>${esc(k)}</b></summary>${bullets(v)}</details>`).join("")}</div>
+      <div class="learn-merged"><h4>2 · Merged into</h4>${posts.map((e) => `
+        <div class="learn-topic"><b>${esc(e.title)}</b><small class="muted"> from ${esc(e.sources)}</small>
+          ${e.learned.length ? `<ul>${e.learned.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          ${e.built.length ? `<p class="muted">Built: ${e.built.map(esc).join("; ")}</p>` : ""}</div>`).join("")}</div>
+    </div>
+  </article>`;
+}
 function summaryCard(e) {
   const day = new Date(e.day + "T00:00").toLocaleDateString("en-IN", {weekday: "short", day: "numeric", month: "short"});
   const list = (h, xs) => xs.length ? `<h4>${h}</h4><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -1131,10 +1157,10 @@ $("meSave").onclick = async () => {
   $("meSave").blur(); say("Links saved."); renderLearning();
 };
 $("learnDraft").onclick = async () => {
-  const b = $("learnDraft"); b.disabled = true; b.textContent = "Claude is writing… (about 30 s)";
+  const b = $("learnDraft"); b.disabled = true; b.textContent = "Summarizing each source, then writing… (about a minute)";
   try {
-    await api("/api/learning/draft", {method: "POST", body: JSON.stringify({day: $("learnDay").value, notes: $("learnNotes").value})});
-    $("learnNotes").value = ""; b.blur(); say("Entry written. Edit the posts, then copy and post them yourself.");
+    const r = await api("/api/learning/draft", {method: "POST", body: JSON.stringify({day: $("learnDay").value, notes: $("learnNotes").value})});
+    $("learnNotes").value = ""; b.blur(); say(`Merged into ${r.entries.length} ${r.entries.length === 1 ? "post" : "posts"}: see Summary for what each source gave, Posts for the drafts.`);
   } catch (e) { say(e.message, true); }
   finally { b.disabled = false; b.textContent = "Draft entry and posts"; }
   renderLearning();

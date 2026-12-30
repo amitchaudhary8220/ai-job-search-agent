@@ -946,6 +946,13 @@ def test_a_same_day_reread_stops_at_posts_already_seen():
     assert "older than" not in collector.build_prompt("24h", 25)   # the night read is unchanged
 
 
+def _use_writer(monkeypatch, write):
+    """The learning writer is two calls (a summary per source, then posts per topic): fake both with one function
+    write(day, material) -> LearningDraft, where material is every source summary joined."""
+    monkeypatch.setattr(llm, "summarize_source", lambda source, text: text)
+    monkeypatch.setattr(llm, "plan_posts", lambda day, summaries: [write(day, "\n\n".join(f"From {k}:\n{v}" for k, v in summaries.items()))])
+
+
 def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, monkeypatch):
     import json as _json
     from datetime import date, datetime, timezone
@@ -972,12 +979,14 @@ def test_learning_log_reads_todays_claude_sessions_and_drafts_posts(tmp_path, mo
         seen["material"] = material
         return llm.LearningDraft(title="Backprop in PyTorch", learned=["How autograd computes gradients."], built=[],
                                  linkedin_post="Today I learned how backprop works in PyTorch.\n\n#PyTorch", x_post="Learned backprop in PyTorch #PyTorch")
-    monkeypatch.setattr(llm, "draft_learning", fake)
+    _use_writer(monkeypatch, fake)
     c = TestClient(app_mod.app, base_url="http://job-outreach.localhost", client=("127.0.0.1", 50000))
-    e = c.post("/api/learning/draft", json={"notes": "Colab: trained a tiny MLP"}).json()
+    e = c.post("/api/learning/draft", json={"notes": "Colab: trained a tiny MLP"}).json()["entries"][0]
     assert "backprop" in seen["material"] and "tiny MLP" in seen["material"]
     assert e["title"] == "Backprop in PyTorch" and e["sources"] == "2 Claude Code messages, your pasted notes"
-    assert e["material"]["notes"] == ["Colab: trained a tiny MLP"] and len(e["material"]["claude"]) == 2   # the Summary section
+    assert e["material"]["Your notes"] == ["Colab: trained a tiny MLP"] and len(e["material"]["Claude Code"]) == 2   # the Summary section
+    b = c.get("/api/learning").json()["batches"][0]
+    assert set(b["summaries"]) == {"Claude Code", "Your notes"} and b["entry_ids"] == [e["id"]]
     e = c.patch(f"/api/learning/{e['id']}", json={"x": "edited", "posted": "x"}).json()
     assert e["x"] == "edited" and e["x_posted_at"] and not e["linkedin_posted_at"]
     assert c.patch("/api/me", json={"x_url": "https://x.com/me"}).json()["x_url"] == "https://x.com/me"
@@ -1034,7 +1043,7 @@ def test_learning_sources_github_udemy_chatgpt_and_batches(tmp_path, monkeypatch
     def fake_draft(day, material):
         seen["m"] = material
         return llm.LearningDraft(title="Autograd", learned=["x"], built=[], linkedin_post="p", x_post="x")
-    monkeypatch.setattr(llm, "draft_learning", fake_draft)
+    _use_writer(monkeypatch, fake_draft)
     monkeypatch.setattr(learning, "_browser_read", lambda p: {"items": []} if "ChatGPT" in p else {"courses": [{"course": "PyTorch Bootcamp", "progress": 34}]})
     monkeypatch.setattr(learning, "window", lambda slot, now=None: (datetime.now() - timedelta(hours=1), datetime.now()))  # any time of day
     log = learning.batch("day")
@@ -1069,11 +1078,31 @@ def test_read_one_chat_by_link_and_make_an_entry_from_it(monkeypatch):
     assert "Never type" in prompts[0] and learning.link_reads()[0]["title"] == "Attention"
     assert learning.read_link("https://claude.ai/chat/0f1e2d")["site"] == "Claude"
     seen = {}
-    monkeypatch.setattr(llm, "draft_learning", lambda day, m: seen.setdefault("m", m) and llm.LearningDraft(
+    _use_writer(monkeypatch, lambda day, m: seen.setdefault("m", m) and llm.LearningDraft(
         title="Attention", learned=["x"], built=[], linkedin_post="p #LearningInPublic #AI #LLM #NLP", x_post="x #buildinpublic #AI"))
     learning.save_me({"sources": {"claude": False, "github": False}})
-    e = learning.draft(None, "", True)                       # a picked chat counts even with every source off
-    assert "Chats I picked" in seen["m"] and e["material"]["link"]
+    e = learning.draft(None, "", True)["entries"][0]         # a picked chat counts even with every source off
+    assert "Chats you picked" in seen["m"] and e["material"]["Chats you picked"]
     seen.clear()
     e = learning.draft(None, 'ChatGPT chat "Attention":\n- Q, K and V', only_notes=True)
-    assert "Chats I picked" not in seen["m"] and "Q, K and V" in seen["m"]
+    assert "Chats you picked" not in seen["m"] and "Q, K and V" in seen["m"]
+
+
+
+def test_learning_merges_by_topic_and_keeps_separate_topics_apart(monkeypatch):
+    from outreach import learning
+    learning.save_me({"sources": {"claude": False, "github": False}})
+    calls = []
+    monkeypatch.setattr(llm, "summarize_source", lambda source, text: calls.append(source) or "- " + text.splitlines()[0])
+    def plan(day, summaries):
+        assert set(summaries) == {"Your notes"}
+        return [llm.LearningDraft(title="Attention", sources=["ChatGPT", "Your notes"], learned=["a"], built=[], linkedin_post="p", x_post="x"),
+                llm.LearningDraft(title="Docker layers", sources=["Your notes"], learned=["b"], built=[], linkedin_post="q", x_post="y")]
+    monkeypatch.setattr(llm, "plan_posts", plan)
+    r = learning.draft(None, "Coded attention in Colab\nLearned Docker layer caching")
+    assert calls == ["Your notes"]                                  # long or raw sources get their own summary first
+    assert [e["title"] for e in r["entries"]] == ["Attention", "Docker layers"]   # two topics, two posts
+    assert r["entries"][0]["sources"] == "ChatGPT + Your notes" and learning.batches()[0]["entry_ids"] == [e["id"] for e in r["entries"]]
+    monkeypatch.setattr(llm, "plan_posts", lambda day, s: [])
+    with pytest.raises(ValueError):
+        learning.draft(None, "nothing much")
