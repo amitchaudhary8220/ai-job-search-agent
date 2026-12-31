@@ -326,10 +326,12 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .avatar{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--accent-soft);color:var(--accent)}
 .avatar.auto{background:var(--panel);color:var(--muted)}
 .theirs{margin-top:14px}
+.card .head button.small{padding:4px 10px;font-size:12.5px;margin-left:6px}
 .reject-box{margin-top:10px;padding:10px 12px;border:1px dashed var(--rule);border-radius:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .reject-box .hint{flex-basis:100%;margin:0}
 .reject-box button.bad{color:var(--bad);border-color:var(--bad)}
-.reject-box .chk{display:flex;gap:6px;align-items:center}
+.reject-box label.chk{display:inline-flex;flex-direction:row;gap:8px;align-items:center;white-space:nowrap;margin:0}
+.reject-box label.chk input{width:auto;margin:0}
 .blocked-box{margin:0 0 12px;font-size:14px}
 .blocked-box summary{cursor:pointer;color:var(--muted)}
 .blocked-box ul{margin:6px 0;padding-left:18px}
@@ -1499,7 +1501,7 @@ async function loadReplies(force) {
   lastSig = sig;
   const chips = allReplies.length ? `<div class="chips2" id="replyFilters">${REPLY_FILTERS.map(([k, label, test]) => {
     const n = allReplies.filter(test).length;
-    return k === "all" || n ? `<button class="${k === replyFilter ? "on" : ""}" data-rfilter="${k}">${label} · ${n}</button>` : "";
+    return k === "all" || k === "rejected" || n ? `<button class="${k === replyFilter ? "on" : ""}" data-rfilter="${k}">${label} · ${n}</button>` : "";
   }).join("")}</div>` : "";
   const blockedBox = blockedList.length ? `<details class="blocked-box"><summary>Never emailed again · ${blockedList.length}</summary>
     <p class="hint">New posts from these are skipped before any Claude call.</p>
@@ -1537,9 +1539,9 @@ function replyCard(r) {
         <button data-ract="draft">${draft ? "Write again" : "Write a draft"}</button>
         <span class="grow"></span>
         <button class="ghost" data-ract="done">No answer needed</button>
-        <button class="ghost" data-ract="reject">Not replying…</button>
-      </div>
-      <div class="reject-box" hidden>
+      </div>`;
+  }
+  const rejectBox = r.status !== "new" ? "" : `<div class="reject-box" hidden>
         <label>Why <select data-r="reason">
           <option value="spam">Spam or scam</option><option value="company">Company not good</option>
           <option value="not_interested">Not interested</option><option value="other">Other</option></select></label>
@@ -1547,7 +1549,6 @@ function replyCard(r) {
         <button class="bad" data-ract="rejectgo">Don't reply</button>
         <p class="hint">Nothing is sent to them. You can undo it from the Not replying filter.</p>
       </div>`;
-  }
   const pay = r.pay ? (() => {
     const rs = r.pay.research || {};
     return `<div class="paybox"><span class="label">Expected CTC: they asked, so the pay was looked up first</span>
@@ -1560,7 +1561,9 @@ function replyCard(r) {
   return `<article class="card${r.auto ? " is-auto" : ""}" data-rid="${r.id}">
     <div class="head"><span class="avatar${r.auto ? " auto" : ""}" aria-hidden="true">${esc((who || "?").trim()[0].toUpperCase())}</span>
       <h3 class="grow">${esc(r.company || "Unknown company")} <span>· ${esc(r.role || "")}</span></h3>
-      <span class="pill ${pill[0]}">${pill[1]}</span></div>
+      <span class="pill ${pill[0]}">${pill[1]}</span>
+      ${r.status === "new" ? '<button class="ghost small" data-ract="reject" title="Spam, a company you don\'t want...: nothing is sent">Not replying…</button>' : ""}</div>
+    ${rejectBox}
     <div class="meta"><span>${esc(r.from_name || "")} <a href="mailto:${esc(r.from_addr)}">${esc(r.from_addr)}</a></span>
       <span>${when(r.received_at)}</span>${r.post_url ? `<a href="${esc(r.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}</div>
     <div class="theirs"><span class="label">Their message${r.subject ? `: ${esc(r.subject)}` : ""}</span><pre>${esc(r.body || "(no text)")}</pre></div>
