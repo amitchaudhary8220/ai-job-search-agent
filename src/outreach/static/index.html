@@ -1867,7 +1867,8 @@ $("btnReplies").onclick = (e) => run(e.target, "Checking Gmail...", async () => 
   say(r.message || [r.replied.length ? `New replies: ${names(r.replied)}. A draft answer is ready on Replies.` : "No new replies since the last check.",
     (r.auto || []).length ? `Automatic acknowledgements (no answer needed): ${names(r.auto)}.` : "",
     r.bounced.length ? `Bounced: ${names(r.bounced)}.` : "",
-    (r.earlier || []).length ? `Already replied: ${names(r.earlier)} (marked replied in History).` : ""].filter(Boolean).join(" "), false, 12000);
+    (r.earlier || []).length ? `Already replied: ${names(r.earlier)} (marked replied in History).` : "",
+    (r.applied_by_you || []).length ? `Marked as applied, you emailed them yourself: ${names(r.applied_by_you)} (now in History; the app won't email them).` : ""].filter(Boolean).join(" "), false, 12000);
 });
 
 $("btnFollow").onclick = (e) => run(e.target, "Checking...", async () => {

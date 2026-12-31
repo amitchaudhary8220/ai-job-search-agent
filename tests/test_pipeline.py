@@ -60,6 +60,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "draft_apply_note", lambda lead, resume: llm.EmailDraft(
         subject=f"Why I fit: {lead['role']}", body="I'm an SDE 2...\n\n- Scale: 50M+ submissions a year.\n\nBased in Noida."))
     monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [])
+    monkeypatch.setattr(mailer, "find_my_sends", lambda checks, known=frozenset(): {})  # never the real Gmail
     monkeypatch.setattr(llm, "draft_reply", lambda lead, reply, ctc="": f"Hi {reply['from_name'].split()[0]},\n\nThank you.\n\n{llm.signature()}")
     db.init()
 
@@ -1189,3 +1190,28 @@ def test_not_replying_to_spam_blocks_the_company_and_sends_nothing(smtp, monkeyp
     with db.connect() as con:
         assert db.block(con, None, "someone@gmail.com", "other") == ["someone@gmail.com"]
         assert db.is_blocked(con, None, "other@gmail.com") is None
+
+
+def test_a_job_you_emailed_yourself_is_marked_applied_and_never_sent_again(smtp, monkeypatch):
+    pipeline.add_leads([{"post_text": POST}])
+    with db.connect() as con:
+        con.execute("UPDATE emails SET status = 'approved' WHERE kind = 'first'")      # approved for the morning send
+    asked = []
+    def mine(checks, known=frozenset()):
+        asked.append([c[0] for c in checks])
+        return {"priya.hr@acmelabs.example": {"subject": "Backend Engineer application", "body": "Hi Priya, I applied myself.",
+                                              "message_id": "<mine@mail.gmail.com>", "sent_at": "2026-12-30T10:00:00"}}
+    monkeypatch.setattr(mailer, "find_my_sends", mine)
+    out = pipeline.check_replies()
+    assert out["applied_by_you"] == ["Acme Labs <priya.hr@acmelabs.example>"] and asked == [["priya.hr@acmelabs.example"]]
+    [lead] = pipeline.list_leads("all")
+    assert pipeline.view_of(lead) == "sent" and "yourself" in lead["note"]
+    with db.connect() as con:
+        e = con.execute("SELECT * FROM emails WHERE kind = 'first'").fetchone()
+    assert (e["status"], e["message_id"], e["body"]) == ("sent", "<mine@mail.gmail.com>", "Hi Priya, I applied myself.")
+    before = len(smtp.messages)
+    pipeline.send_approved()
+    assert len(smtp.messages) == before                     # the app's own draft never goes out
+    asked.clear()
+    pipeline.check_replies()
+    assert asked == []                                      # already sent: not looked up again

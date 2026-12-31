@@ -18,7 +18,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import formataddr
 from pathlib import Path
 
@@ -282,6 +282,10 @@ def send_approved() -> dict:
 
 
 def _send_approved() -> dict:
+    try:
+        mark_my_sends()  # an approved job you have since emailed yourself must not get a second email
+    except Exception:  # noqa: BLE001
+        pass
     plan = send_plan()
     if plan["message"]:
         return {"message": plan["message"], "sent": [], "failed": [], "files": []}
@@ -356,11 +360,54 @@ def _send_approved() -> dict:
 
 # ---------- 5. replies and follow-ups ----------
 
+def mark_my_sends() -> list[str]:
+    """Jobs you applied to yourself, by emailing the HR from Gmail: mark them sent with your email, so the app never
+    sends its own draft (an approved one included) and their replies are tracked like the others."""
+    if not settings.gmail_ready:
+        return []
+    with db.connect() as con:
+        rows = con.execute("""
+            SELECT l.id, l.company, l.hr_email, l.created_at FROM leads l
+            WHERE l.status = 'active' AND l.hr_email IS NOT NULL AND l.hr_email != ''
+              AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.lead_id = l.id AND e.status IN ('sent', 'sending'))""").fetchall()
+        known = {r[0] for r in con.execute("SELECT message_id FROM emails WHERE message_id IS NOT NULL")}
+    if not rows:
+        return []
+    since = {}
+    for r in rows:  # you may have written to them a few days before the app picked up the post
+        start = (datetime.fromisoformat(r["created_at"]) - timedelta(days=7)).isoformat(timespec="seconds")
+        since[r["hr_email"]] = min(since.get(r["hr_email"], start), start)
+    found = mailer.find_my_sends(list(since.items()), known)
+    marked = []
+    with db.connect() as con:
+        for r in rows:
+            m = found.get(r["hr_email"])
+            if not m:
+                continue
+            first = con.execute("SELECT id FROM emails WHERE lead_id = ? AND kind = 'first' ORDER BY id DESC LIMIT 1",
+                                (r["id"],)).fetchone()
+            if first:
+                con.execute("""UPDATE emails SET status = 'sent', subject = ?, body = ?, message_id = ?, sent_at = ?,
+                               attached = 'sent by you from Gmail', error = NULL WHERE id = ?""",
+                            (m["subject"], m["body"], m["message_id"], m["sent_at"], first["id"]))
+            else:
+                con.execute("""INSERT INTO emails (lead_id, kind, subject, body, status, message_id, attached, created_at, sent_at)
+                               VALUES (?, 'first', ?, ?, 'sent', ?, 'sent by you from Gmail', ?, ?)""",
+                            (r["id"], m["subject"], m["body"], m["message_id"], db.now(), m["sent_at"]))
+            con.execute("UPDATE leads SET note = ? WHERE id = ?", (f"you emailed them yourself from Gmail on {m['sent_at'][:10]}", r["id"]))
+            marked.append(f"{r['company']} <{r['hr_email']}>")
+    return marked
+
+
 def check_replies() -> dict:
     """Looks in Gmail for answers from the HRs you emailed, saves each message for the Replies page, and drafts an
     answer to the ones a person wrote. An automatic acknowledgement is saved but is not a reply: the follow-up still goes."""
     if not settings.gmail_ready:
         return {"message": "Gmail is not set up: reply check skipped", "replied": [], "bounced": [], "auto": []}
+    try:
+        by_you = mark_my_sends()  # first, so replies to the jobs you emailed yourself are picked up in this same check
+    except Exception:  # noqa: BLE001 (a Gmail hiccup here must not stop the reply check)
+        by_you = []
     with db.connect() as con:
         rows = con.execute("""
             SELECT l.id, l.company, l.hr_email, l.status, MIN(e.sent_at) AS first_sent,
@@ -368,7 +415,7 @@ def check_replies() -> dict:
             FROM leads l JOIN emails e ON e.lead_id = l.id AND e.status = 'sent'
             WHERE l.status IN ('active', 'replied') GROUP BY l.id""").fetchall()
         known = {r[0] for r in con.execute("SELECT message_id FROM replies WHERE message_id IS NOT NULL")}
-    out = {"replied": [], "bounced": [], "auto": []}
+    out = {"replied": [], "bounced": [], "auto": [], "applied_by_you": by_you}
     to_draft = []
     if rows:
         found = mailer.fetch_replies([(r["hr_email"], r["first_sent"], r["mid"]) for r in rows], known)

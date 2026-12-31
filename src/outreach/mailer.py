@@ -121,6 +121,39 @@ def _local_iso(date_header: str | None) -> str:
         return datetime.now().isoformat(timespec="seconds")
 
 
+def find_my_sends(checks: list[tuple[str, str]], known: set[str] = frozenset()) -> dict[str, dict]:
+    """Emails YOU sent yourself from Gmail: checks = [(hr_email, since_iso)]. Returns, per HR address you wrote to,
+    your newest such email {"subject", "body", "message_id", "sent_at"}. Emails the app sent (Message-IDs in `known`)
+    don't count. Read-only: nothing is marked read or moved."""
+    out: dict[str, dict] = {}
+    me = settings.gmail_address
+    imap = imaplib.IMAP4_SSL(settings.imap_host)
+    try:
+        imap.login(settings.gmail_address, settings.gmail_app_password)
+        if imap.select('"[Gmail]/All Mail"', readonly=True)[0] != "OK":  # every folder, in any Gmail language
+            imap.select('"[Gmail]/Sent Mail"', readonly=True)
+        for hr_email, since in checks:
+            _, data = imap.search(None, "SINCE", _imap_date(since), "FROM", f'"{me}"', "TO", f'"{hr_email}"')
+            for num in reversed((data[0].split() if data and data[0] else [])[-3:]):  # newest first
+                _, parts = imap.fetch(num, "(BODY.PEEK[])")
+                raw = next((p[1] for p in parts if isinstance(p, tuple)), None)
+                if not raw:
+                    continue
+                msg = email.message_from_bytes(raw, policy=email.policy.default)
+                mid = (msg.get("Message-ID") or "").strip()
+                if mid and mid in known:
+                    continue
+                out[hr_email] = {"subject": str(msg.get("Subject") or ""), "body": text_of(msg), "message_id": mid,
+                                 "sent_at": _local_iso(msg.get("Date"))}
+                break
+    finally:
+        try:
+            imap.logout()
+        except imaplib.IMAP4.error:
+            pass
+    return out
+
+
 def fetch_replies(checks: list[tuple[str, str, str | None]], known: set[str] = frozenset()) -> list[dict]:
     """checks = [(hr_email, first_sent_at, our Message-ID)]. Returns the messages not in `known` (Message-IDs
     already saved): {"kind": "reply" | "bounce", "hr_email", "from_name", "from_addr", "subject", "body",
