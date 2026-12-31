@@ -406,24 +406,61 @@ def check_replies() -> dict:
 
 
 def _reply_row(con, rid: int):
-    r = con.execute("""SELECT r.*, l.company, l.role, l.hr_name, l.hr_email, l.post_text, l.post_url
+    r = con.execute("""SELECT r.*, l.company, l.role, l.hr_name, l.hr_email, l.post_text, l.post_url, l.location, l.fit_score
                        FROM replies r JOIN leads l ON l.id = r.lead_id WHERE r.id = ?""", (rid,)).fetchone()
     if not r:
         raise KeyError(f"no reply #{rid}")
     return r
 
 
-def draft_reply(rid: int) -> dict:
-    """Claude writes the answer; on failure the reason is saved and the page offers Write a draft again."""
+def expected_ctc(post_text: str, research: dict | None) -> dict:
+    """The expected CTC to state, and why: never below CTC_FLOOR_LPA (22).
+    1. The post states a package going above 25 LPA: inside the post's range, not below 25.
+    2. Else what the company pays for the role (AmbitionBox / Glassdoor / Levels.fyi), raised to the floor.
+    3. Else your default range, 25-50 LPA."""
+    floor = settings.ctc_floor_lpa
+    post = salary_lpa(post_text or "")
+    if post and post["hi"] > 25:
+        lo, hi = max(25.0, post["lo"], floor), post["hi"]
+        why = f"the job post's own range ({post['text']}), not below 25 LPA"
+    elif research and research.get("found") and research.get("high_lpa"):
+        r_lo = research.get("low_lpa") or research["high_lpa"]
+        lo = max(floor, r_lo)
+        hi = max(research["high_lpa"], lo + 5)
+        why = (f"what the company pays for this role ({r_lo:g}-{research['high_lpa']:g} LPA)"
+               + (f", raised to your {floor:g} LPA floor" if r_lo < floor or research["high_lpa"] < lo + 5 else ""))
+        if research["high_lpa"] < floor * 0.75:
+            why += ". Their figures are far below your floor, so they may say it is above budget"
+    else:
+        lo, hi = max(25.0, floor), 50.0
+        why = "no figures found for this company: your default range"
+    rng = f"{round(lo)}-{round(hi)} LPA"
+    return {"range": rng, "why": why, "floor": floor}
+
+
+def draft_reply(rid: int, fresh_pay: bool = False) -> dict:
+    """Claude writes the answer; on failure the reason is saved and the page offers Write a draft again.
+    When they ask for your expected CTC, the company's pay for the role is looked up first (once, then kept)."""
     with db.connect() as con:
         r = dict(_reply_row(con, rid))
+    ctc, pay = "", json.loads(r["pay"]) if r.get("pay") and not fresh_pay else None
+    if llm.ASKS_CTC_RE.search(r.get("body") or ""):
+        if pay is None:
+            try:
+                research = llm.research_pay(r["company"] or "", r["role"] or "", r.get("location") or "").model_dump()
+            except Exception as ex:  # noqa: BLE001
+                research = {"found": False, "note": f"the search failed: {str(ex)[:120]}"}
+            pay = {"research": research, **expected_ctc(r.get("post_text") or "", research), "at": db.now()}
+            with db.connect() as con:
+                con.execute("UPDATE replies SET pay = ? WHERE id = ?", (json.dumps(pay), rid))
+        ctc = pay["range"]
     try:
-        body, error = llm.draft_reply(r, r), None
+        body, error = llm.draft_reply(r, r, ctc=ctc), None
     except Exception as ex:  # noqa: BLE001
         body, error = r["draft"], f"could not write a draft: {str(ex)[:200]}"
     with db.connect() as con:
         con.execute("UPDATE replies SET draft = ?, error = ? WHERE id = ?", (body, error, rid))
-    return {"draft": body, "error": error}
+    return {"draft": body, "error": error, "pay": pay}
 
 
 def list_replies() -> list[dict]:
@@ -431,7 +468,7 @@ def list_replies() -> list[dict]:
         rows = con.execute("""SELECT r.*, l.company, l.role, l.hr_email, l.post_url, l.status AS lead_status FROM replies r
                               JOIN leads l ON l.id = r.lead_id
                               ORDER BY r.status = 'new' DESC, r.received_at DESC""").fetchall()
-    return [dict(r) for r in rows]
+    return [{**dict(r), "pay": json.loads(r["pay"]) if r["pay"] else None} for r in rows]
 
 
 def update_reply(rid: int, draft: str | None = None, status: str | None = None) -> None:
@@ -611,11 +648,11 @@ def salary_lpa(text: str) -> dict | None:
     if vals:
         shown = re.split(r"[•|]", line)[0].replace("/ yr", "").strip()
         return {"lo": round(min(vals), 1), "hi": round(max(vals), 1), "text": shown}
-    if not m:  # a hiring post, not a board listing
-        p = _LPA.search(text)
-        if p:
-            lo, hi = (float(p.group(1)), float(p.group(2))) if p.group(1) else (0.0, float(p.group(3)))
-            return {"lo": lo, "hi": hi, "text": p.group(0).strip()}
+    # A hiring post ("12-18 LPA", "up to 25 LPA"), or a "Salary: 20-40 LPA" line with no ₹ or $ figures
+    p = _LPA.search(line) or _LPA.search(text)
+    if p:
+        lo, hi = (float(p.group(1)), float(p.group(2))) if p.group(1) else (0.0, float(p.group(3)))
+        return {"lo": lo, "hi": hi, "text": p.group(0).strip()}
     return None
 
 

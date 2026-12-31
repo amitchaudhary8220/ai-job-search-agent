@@ -1,4 +1,6 @@
 .env
+# Your real facts (CTC, date of birth...) stay on your machine: profile.example.md shows the format
+profile.md
 data/
 .venv/
 __pycache__/

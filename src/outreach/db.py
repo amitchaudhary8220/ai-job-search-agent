@@ -115,6 +115,9 @@ def init() -> None:
         # Added for job boards (YC, Wellfound): where you apply when the post has no email
         if "apply_url" not in [r[1] for r in con.execute("PRAGMA table_info(leads)")]:
             con.execute("ALTER TABLE leads ADD COLUMN apply_url TEXT")
+        # Added for "what is your expected CTC?" replies: the pay research and the range it led to (JSON)
+        if "pay" not in [r[1] for r in con.execute("PRAGMA table_info(replies)")]:
+            con.execute("ALTER TABLE replies ADD COLUMN pay TEXT")
         # A send that was interrupted (Mac slept, process killed) left "sending": it may or may not have gone out.
         con.execute("""UPDATE emails SET status = 'failed', error = 'interrupted while sending: check Gmail Sent before approving again'
                        WHERE status = 'sending' AND sent_at < ?""",

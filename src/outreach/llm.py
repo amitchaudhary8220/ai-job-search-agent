@@ -41,8 +41,12 @@ def client():
 
 
 def profile_text() -> str:
-    """profile.md without <!-- comments --> (the comments are notes to you, not facts)."""
-    return re.sub(r"<!--.*?-->", "", settings.profile_path.read_text(), flags=re.S).strip()
+    """profile.md without <!-- comments --> (the comments are notes to you, not facts).
+    profile.md is private (not in git): a fresh clone falls back to profile.example.md until you copy it."""
+    path = settings.profile_path
+    if not path.is_file() and (example := path.with_name("profile.example.md")).is_file():
+        path = example
+    return re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S).strip()
 
 
 # ---------- shapes the LLM must return ----------
@@ -90,16 +94,19 @@ def ask_json(system: str, user: str, shape: type[BaseModel], temperature: float 
 
 
 def _ask_claude(system: str, user: str, shape: type[BaseModel], temperature: float,
-                model: str | None = None) -> BaseModel:
+                model: str | None = None, tools: str = "") -> BaseModel:
+    # tools: "" = none (read and answer only); "WebSearch,WebFetch" = may look things up on the web, nothing else
+    tool_args = (["--tools", tools, "--allowedTools", tools, "--permission-mode", "dontAsk"] if tools
+                 else ["--tools", ""])
     cmd = [settings.claude_bin, "-p", "--model", model or settings.claude_model,
            *(["--effort", settings.claude_effort] if settings.claude_effort else []),
            "--system-prompt", system,
-           "--tools", "",                 # no tools: it can read and answer, nothing else
+           *tool_args,
            "--strict-mcp-config",         # no MCP servers (no Chrome, no Drive...)
            "--disable-slash-commands", "--no-session-persistence",
            "--output-format", "json", "--json-schema", json.dumps(shape.model_json_schema())]
     # Run from an empty folder so no project CLAUDE.md gets mixed into the prompt.
-    done = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=240,
+    done = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=420 if tools else 240,
                           cwd=tempfile.gettempdir())
     try:
         out = json.loads(done.stdout)
@@ -142,6 +149,23 @@ def pick_email(candidate: str | None, text: str) -> str | None:
     if candidate and candidate.strip().lower() in found:
         return found[candidate.strip().lower()]
     return next(iter(found.values())) if len(found) == 1 else None
+
+
+# Every email, note and reply a person reads. From recruiter and writing advice: specific beats generic, short beats
+# long, and stock AI phrasing gets a message skipped (it reads as a bulk send).
+HUMAN_VOICE = """
+Write it the way a capable engineer types a quick, careful email to a person, not the way an AI writes:
+- Specific to this one message: their company, their role, their words. A sentence that could go to anyone goes.
+- Plain words and contractions where natural ("I'm", "I've"). Short sentences, varied in length. One idea each.
+- Never these: "I hope this email finds you well", "I am writing to", "I wanted to reach out", "I came across your
+  esteemed", "esteemed", "kindly revert", "do the needful", "please find attached herewith", "moreover",
+  "furthermore", "additionally", "delve", "leverage", "utilize", "seamless", "robust", "cutting-edge", "dynamic",
+  "synergy", "passionate", "excited", "thrilled", "exciting opportunity", "perfect fit", "I believe I would be a
+  great asset", "look forward to hearing from you at your earliest convenience".
+- No em dashes, no semicolons, no exclamation marks, no emojis, no bold, no lists of exactly three adjectives.
+- No flattery of the company and no restating their post back to them. Numbers stay exactly as the facts give them.
+- Read it once as the recruiter: if a line sounds like a template, rewrite it plainer.
+"""
 
 
 ANALYZE_SYSTEM = """You screen LinkedIn hiring posts for one job seeker.
@@ -246,7 +270,8 @@ How to fill it:
   If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
   rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
   (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
-  salary when the post does not ask, never state a current CTC, nothing else.
+  salary when the post does not ask. If the post asks for the current CTC, add "Current CTC: <the profile's>."
+  Never state the current CTC when the post does not ask for it, nothing else.
 - Never write filler: "I'm writing to express my interest", "I would appreciate the opportunity",
   "particularly interests me", "passionate", "excited", "perfect fit", compliments about the company.
 - Never list basics every backend developer has, even when the post asks for them: OAuth, JWT, REST APIs,
@@ -263,6 +288,7 @@ How to fill it:
 - 70-110 words: every sentence must earn its place. Plain text, no markdown, short paragraphs as in the base. Do NOT write a sign-off or
   signature: it is added automatically. End on the resume line: no closing question, no call request.
 
+""" + HUMAN_VOICE.replace("{", "{{").replace("}", "}}") + """
 Return JSON: {{"body": "..."}}"""
 
 
@@ -310,7 +336,8 @@ How to fill it:
   If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
   rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
   (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
-  salary when the post does not ask, never state a current CTC, nothing else.
+  salary when the post does not ask. If the post asks for the current CTC, add "Current CTC: <the profile's>."
+  Never state the current CTC when the post does not ask for it, nothing else.
 - No greeting, no "I came across", no "my resume is attached", no call or meeting ask, no sign-off, no name.
 - Never write filler: "passionate", "excited", "perfect fit", "I believe", "I would love", compliments about
   the company.
@@ -323,6 +350,7 @@ How to fill it:
   model fine-tuning"), at most once, and only when the post asks for them: never as experience.
 - 50-100 words. Plain text: the bullets start with "- ", no other markdown.
 
+""" + HUMAN_VOICE.replace("{", "{{").replace("}", "}}") + """
 Return JSON: {{"body": "..."}}"""
 
 
@@ -548,29 +576,126 @@ The seeker (the only facts you may use):
 Rules:
 - Answer what their message says and nothing more: professional, warm and brief. 1-3 short sentences, under 60 words.
   No pitch, no skills recap, no "I hope this email finds you well", no emojis.
+- They send a template, a form or a list of questions to fill in (lines like "Name:", "Total Experience:",
+  "Current CTC:", "Notice Period:", or numbered questions): after one short line like "Please find my details
+  below:", answer EVERY item point by point, in their order, with their exact labels, one line each
+  ("Total Experience: 3+ years"). No prose around the fields; the 60-word limit does not apply. Fill each field from
+  the facts above; a field the facts do not cover (PAN, a date, last working day, an address)
+  gets a square-bracket placeholder like [PAN], never a guess. "Reason for change" (and "why are you
+  looking for a change?" in a message): "Looking for more challenging work, building systems at a larger scale and
+  growing deeper into backend and GenAI engineering." Never mention money, the current employer's faults or
+  personal reasons. Yes/no fields ("Okay with the location?", "Can you work from office?",
+  "Willing to relocate?"): "Yes".
 - They forwarded the profile (to TA, HR, the hiring manager, a colleague) or say they will: thank them for it,
   courteously. Do not ask for a contact, a timeline or anything else.
 - They ask something (notice period, availability, location, experience, expected CTC): answer only from the facts
-  above. Expected CTC: when the job post states a package that goes above 25 LPA, a range inside the post's range
-  and not below 25 LPA; otherwise "25-50 LPA". When a fact is not above (notice period, current CTC, a date),
-  write a placeholder in square brackets, like [notice period], for the seeker to fill in. Never guess one.
+  above. Location: the seeker is open to ANY location for now. When they ask about a location, relocation, working
+  from office or a hybrid setup, the answer is yes ("Yes, I'm open to relocating to <their city>."; a "Preferred
+  location" field: "Open to any location"; "Current location": "Noida"). Never bring up location when they do not ask. Expected CTC: when the message below gives an "Expected CTC to state" line, write exactly that range, as
+  "My expected CTC is <range>." with no explanation of how it was worked out and no market data; without that
+  line, when the job post states a package that goes above 25 LPA, a range inside the post's range and not below
+  25 LPA, otherwise "25-50 LPA". Current CTC: only when they ask for it, the profile's figure, as "My current CTC is
+  <it>." When a fact is not above (a date, a document),
+  write a placeholder in square brackets, like [date], for the seeker to fill in. Never guess one.
+{budget_rules}
+- Date of birth: only when they ask for it, from the facts above, exactly as written there.
 - They propose a call or interview: accept and confirm the time they gave; if they ask for slots, write [your available slots].
 - They say no: thank them graciously and ask to be kept in mind for future roles.
 - Start with "Hi <their first name>," (from the name given; "Hi," if none). No sign-off and no name at the end:
   the signature is added after.
+""" + HUMAN_VOICE.replace("{", "{{").replace("}", "}}") + """
 Return JSON: {{"body": "..."}}"""
 
 
-def draft_reply(lead: dict, reply: dict) -> str:
-    """The answer to an HR's reply: short, courteous, facts only from profile.md. Returns the body with the signature."""
+# An HR asking what you expect to be paid
+ASKS_CTC_RE = re.compile(
+    r"\b(e\.?ctc|expected\s+(ctc|salary|compensation|package|pay)|(salary|ctc|compensation|package|pay)\s+expectations?"
+    r"|expectations?\s+(on|for|regarding|around|about)\s+(the\s+)?(salary|ctc|compensation|package|pay)"
+    r"|current\s+(and|&|/)\s+expected|expected\s+(and|&|/)\s+current|how\s+much\s+(are\s+you|do\s+you)\s+expect)", re.I)
+
+
+class PaySource(BaseModel):
+    site: str               # AmbitionBox, Glassdoor, Levels.fyi...
+    figure: str             # what the page says, e.g. "₹18L - ₹32L for Software Engineer (3-5 yrs)"
+    url: str = ""
+
+
+class PayResearch(BaseModel):
+    found: bool = False     # True only with figures for THIS company
+    low_lpa: float | None = None
+    high_lpa: float | None = None
+    sources: list[PaySource] = []
+    note: str = ""          # one line: which role/experience the figures are for
+
+
+PAY_RESEARCH_SYSTEM = """You look up what a company pays in India for a role, for a job seeker with about 3 years of
+experience who must answer "what is your expected CTC?".
+
+Search the web (AmbitionBox, Glassdoor, Levels.fyi, and if needed 6figr, Naukri or Indeed salary pages) for the
+company's salaries for this role or the closest one (e.g. Software Engineer, SDE 2, Backend Developer, AI Engineer)
+at roughly 2-5 years of experience, in India. At most 4 searches; open a page only if the search result does not
+show the figure.
+
+Rules:
+- Use only figures you actually saw on a page for THIS company. Never guess, never use another company's numbers,
+  never use general market averages. If you find nothing for this company, return found: false.
+- Convert to total yearly CTC in lakhs (LPA): ₹18,00,000 = 18; ₹1.2 Cr = 120; monthly ₹1.5L = 18.
+- low_lpa / high_lpa: the lowest and highest figure the sources give for this role at 2-5 years (not the whole
+  company's range). Take them from the figures as written, never your own estimate.
+- sources: each figure with its site and the page URL from your search results.
+- note: one short line on which role and experience the figures cover.
+Return JSON only."""
+
+
+def research_pay(company: str, role: str, location: str = "") -> PayResearch:
+    """What the company pays for this role, from AmbitionBox / Glassdoor / Levels.fyi (Claude with web search)."""
+    user = f"Company: {company}\nRole: {role}\nLocation: {location or 'India'}"
+    for _ in range(2):
+        try:
+            return _ask_claude(PAY_RESEARCH_SYSTEM, user, PayResearch, 0.1, settings.claude_model, tools="WebSearch,WebFetch")
+        except (ValidationError, ValueError):
+            continue
+    return PayResearch(note="the search did not finish")
+
+
+def budget_rules(floor: float | None = None, walkaway: float | None = None) -> str:
+    """How to answer "our budget is X": from CTC_FLOOR_LPA / CTC_WALKAWAY_LPA in .env, so no figure lives in the code."""
+    floor = settings.ctc_floor_lpa if floor is None else floor
+    walk = settings.ctc_walkaway_lpa if walkaway is None else walkaway
+    f, w = f"{floor:g}", f"{walk:g}"
+    if floor and walk and walk < floor:
+        return f"""- They say the expected CTC is above their budget, or name a figure or a range:
+  - it reaches {f} LPA or more: accept it warmly and say you are happy to move ahead;
+  - its top is {w} to {f} LPA and the opportunity looks very good (fit score 8 or more, or a well-known strong
+    company): say you can be flexible to <their figure, never below {w} LPA> for the right role and would like to
+    move ahead;
+  - its top is {w} to {f} LPA otherwise: say you are flexible for the right role and ask whether there is any room
+    to get closer to {f} LPA; do not name a figure below {f};
+  - its top is below {w} LPA: thank them, say it is below what you can consider, and ask to be kept in mind for
+    roles with a higher budget.
+  Never write a figure below {w} LPA, and never mention it unless they push below {f}."""
+    if floor:
+        return f"""- They say the expected CTC is above their budget, or name a figure: {f} LPA or more, accept it warmly; below
+  {f} LPA, say you are flexible for the right role and ask whether there is room to get closer to {f} LPA. Never
+  write a figure below {f} LPA."""
+    return """- They say the expected CTC is above their budget, or name a figure: thank them and say you are open to
+  discussing it for the right role. Never agree to a specific lower figure."""
+
+
+def draft_reply(lead: dict, reply: dict, ctc: str = "") -> str:
+    """The answer to an HR's reply: short, courteous, facts only from profile.md. Returns the body with the signature.
+    ctc: the expected CTC range to state, already worked out (pay research + your floor)."""
     first = (reply.get("from_name") or "").replace('"', "").split()
     first_name = first[0].title() if first and "@" not in first[0] else "unknown"
     user = "\n".join([
         f"Company: {lead.get('company') or 'unknown'}",
         f"Role the seeker applied for: {lead.get('role') or 'unknown'}",
+        f"How good this opportunity looks: fit score {lead.get('fit_score') or 'unknown'}/10",
         f"Their first name: {first_name}",
         "", "The job post (for context):", (lead.get("post_text") or "(none)")[:1500],
         "", "Their message:", reply.get("body") or "(empty)",
+        *(["", f"Expected CTC to state: {ctc}"] if ctc else []),
     ])
-    body = ask_json(REPLY_SYSTEM.format(profile=profile_text()), user, EmailBody, temperature=0.3).body
+    body = ask_json(REPLY_SYSTEM.format(profile=profile_text(), budget_rules=budget_rules()), user, EmailBody,
+                    temperature=0.3).body
     return f"{strip_signoff(body)}\n\n{signature(short=True)}"

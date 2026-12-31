@@ -405,9 +405,9 @@ def replies_list():
 
 
 @app.post("/api/replies/{rid}/draft")
-def reply_draft(rid: int):
+def reply_draft(rid: int, repay: bool = False):
     try:
-        return pipeline.draft_reply(rid)
+        return pipeline.draft_reply(rid, fresh_pay=repay)
     except KeyError as e:
         raise HTTPException(404, str(e))
 

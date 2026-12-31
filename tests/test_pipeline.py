@@ -60,7 +60,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "draft_apply_note", lambda lead, resume: llm.EmailDraft(
         subject=f"Why I fit: {lead['role']}", body="I'm an SDE 2...\n\n- Scale: 50M+ submissions a year.\n\nBased in Noida."))
     monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [])
-    monkeypatch.setattr(llm, "draft_reply", lambda lead, reply: f"Hi {reply['from_name'].split()[0]},\n\nThank you.\n\n{llm.signature()}")
+    monkeypatch.setattr(llm, "draft_reply", lambda lead, reply, ctc="": f"Hi {reply['from_name'].split()[0]},\n\nThank you.\n\n{llm.signature()}")
     db.init()
 
 
@@ -1119,3 +1119,37 @@ def test_learning_merges_by_topic_and_keeps_separate_topics_apart(monkeypatch):
     monkeypatch.setattr(llm, "plan_posts", lambda day, s: [])
     with pytest.raises(ValueError):
         learning.draft(None, "nothing much")
+
+
+def test_expected_ctc_question_looks_up_the_pay_and_keeps_the_22_floor(smtp, monkeypatch):
+    from outreach.pipeline import expected_ctc
+    monkeypatch.setattr(settings, "ctc_floor_lpa", 22.0)
+    # the post's own range wins when it goes above 25 LPA, never below 25
+    assert expected_ctc("Salary: 20-40 LPA", None)["range"] == "25-40 LPA"
+    # else the company's pay for the role, raised to the 22 floor
+    assert expected_ctc("", {"found": True, "low_lpa": 24, "high_lpa": 36})["range"] == "24-36 LPA"
+    low = expected_ctc("", {"found": True, "low_lpa": 12, "high_lpa": 20})
+    assert low["range"] == "22-27 LPA" and "22 LPA floor" in low["why"]
+    assert expected_ctc("", {"found": False})["range"] == "25-50 LPA"            # nothing found: the default
+
+    pipeline.add_leads([{"post_text": POST}])
+    approve_all_and_send()
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [
+        m for m in [reply_msg("<r2@acmelabs.example>", "Thanks Amit. What are your current and expected CTC?")]
+        if m["message_id"] not in known])
+    looked = []
+    monkeypatch.setattr(llm, "research_pay", lambda company, role, location="": looked.append(company) or llm.PayResearch(
+        found=True, low_lpa=18, high_lpa=30, note="SDE 2, 2-5 yrs",
+        sources=[llm.PaySource(site="AmbitionBox", figure="₹18L - ₹30L", url="https://www.ambitionbox.com/x")]))
+    told = []
+    real = llm.draft_reply
+    monkeypatch.setattr(llm, "draft_reply", lambda lead, reply, ctc="": told.append(ctc) or real(lead, reply, ctc))
+    pipeline.check_replies()
+    [r] = pipeline.list_replies()
+    assert looked == ["Acme Labs"] and told == ["22-30 LPA"]
+    assert r["pay"]["range"] == "22-30 LPA" and r["pay"]["research"]["sources"][0]["site"] == "AmbitionBox"
+    pipeline.draft_reply(r["id"])                                  # Write again: the research is kept, not repeated
+    assert looked == ["Acme Labs"] and told[-1] == "22-30 LPA"
+    pipeline.draft_reply(r["id"], fresh_pay=True)                  # Look up the pay again
+    assert looked == ["Acme Labs", "Acme Labs"]
+    assert not llm.ASKS_CTC_RE.search("Thanks, have sent to TA")   # a plain thank-you never triggers a search

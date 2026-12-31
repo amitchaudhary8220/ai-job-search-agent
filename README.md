@@ -73,7 +73,9 @@ morning  you         open http://job-outreach.localhost, edit / approve / skip (
 1. `make setup`, then fill in `.env` (`.env.example` explains every line).
 2. **Gmail App Password**: Google Account → Security → 2-Step Verification → App passwords → create one,
    paste it as `GMAIL_APP_PASSWORD` in `.env`. Never your real Google password.
-3. Check `profile.md`: it is the **only** source of facts for your emails. Add your notice period.
+3. Copy `profile.example.md` to `profile.md` and fill it in: it is the **only** source of facts for your emails.
+   `profile.md` stays on your machine (it is in `.gitignore`), so your CTC and other details never reach GitHub.
+   Pay figures for negotiating go in `.env`: `CTC_FLOOR_LPA` (never ask below) and `CTC_WALKAWAY_LPA`.
 4. `make run`, open http://job-outreach.localhost, and under **Resumes** add your other versions (GenAI, Backend,
    Full-stack...) with a "use for" line each.
 5. Try it in dry run (`DRY_RUN=true`, the default): emails are written to `data/outbox/*.eml` (double-click to

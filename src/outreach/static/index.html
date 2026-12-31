@@ -326,6 +326,9 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .avatar{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--accent-soft);color:var(--accent)}
 .avatar.auto{background:var(--panel);color:var(--muted)}
 .theirs{margin-top:14px}
+.paybox{margin-top:14px;padding:12px 14px;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:10px;background:color-mix(in srgb, var(--accent) 5%, transparent)}
+.paybox p{margin:6px 0}
+.paybox ul{margin:6px 0;padding-left:18px;font-size:14px;line-height:1.55}
 .theirs .label,.answer .label{font-size:13px;color:var(--muted)}
 .theirs pre{white-space:pre-wrap;font:14px/1.65 var(--sans);background:var(--panel);border-radius:10px;padding:12px 14px;margin:6px 0 0;border-left:3px solid var(--accent);max-height:320px;overflow:auto}
 .card.is-auto .theirs pre{border-left-color:var(--rule)}
@@ -1518,6 +1521,15 @@ function replyCard(r) {
         <button class="ghost" data-ract="done">No answer needed</button>
       </div>`;
   }
+  const pay = r.pay ? (() => {
+    const rs = r.pay.research || {};
+    return `<div class="paybox"><span class="label">Expected CTC: they asked, so the pay was looked up first</span>
+      <p><b>Asking ${esc(r.pay.range)}</b> <span class="muted">· ${esc(r.pay.why)}</span></p>
+      ${rs.found ? `<ul>${(rs.sources || []).map((s) => `<li><b>${esc(s.site)}</b>: ${esc(s.figure)}${s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">source ↗</a>` : ""}</li>`).join("")}</ul>
+        ${rs.note ? `<p class="hint">${esc(rs.note)}</p>` : ""}` : `<p class="hint">${esc(rs.note || "No salary figures found for this company on AmbitionBox, Glassdoor or Levels.fyi.")}</p>`}
+      <p class="hint">${r.pay.floor ? `Your floor is ${r.pay.floor} LPA (CTC_FLOOR_LPA in .env): the draft never asks below it. ` : ""}Check the sources, and change the number in the answer if you like.</p>
+      ${r.status === "new" ? '<button class="ghost" data-ract="repay">Look up the pay again</button>' : ""}
+    </div>`; })() : "";
   return `<article class="card${r.auto ? " is-auto" : ""}" data-rid="${r.id}">
     <div class="head"><span class="avatar${r.auto ? " auto" : ""}" aria-hidden="true">${esc((who || "?").trim()[0].toUpperCase())}</span>
       <h3 class="grow">${esc(r.company || "Unknown company")} <span>· ${esc(r.role || "")}</span></h3>
@@ -1525,7 +1537,7 @@ function replyCard(r) {
     <div class="meta"><span>${esc(r.from_name || "")} <a href="mailto:${esc(r.from_addr)}">${esc(r.from_addr)}</a></span>
       <span>${when(r.received_at)}</span>${r.post_url ? `<a href="${esc(r.post_url)}" target="_blank" rel="noopener">Open post</a>` : ""}</div>
     <div class="theirs"><span class="label">Their message${r.subject ? `: ${esc(r.subject)}` : ""}</span><pre>${esc(r.body || "(no text)")}</pre></div>
-    <div class="answer">${answer}</div>
+    ${pay}<div class="answer">${answer}</div>
   </article>`;
 }
 
@@ -1561,14 +1573,18 @@ $("list").addEventListener("click", async (e) => {
     setTimeout(() => { if (b.isConnected) { b.classList.remove("confirm"); b.textContent = "Send reply"; } }, 4000);
     return;
   }
-  const labels = {send: "Sending...", save: "Saving...", draft: "Writing...", done: "Saving...", reopen: "Opening..."};
+  const labels = {send: "Sending...", save: "Saving...", draft: "Writing...", done: "Saving...", reopen: "Opening...", repay: "Searching AmbitionBox, Glassdoor... (1-2 min)"};
   b.disabled = true; b.textContent = labels[act];
   try {
     if (act === "send") {
       const r = await post(`/api/replies/${id}/send`, {body: text()});
       say(r.dry_run ? `Dry run: the answer was written to ${r.file}. Nothing was sent.` : `Sent to ${r.sent}, in the same Gmail thread.`);
     } else if (act === "save") await patch(`/api/replies/${id}`, {draft: text()});
-    else if (act === "draft") { const r = await post(`/api/replies/${id}/draft`); if (r.error) say(r.error, true); }
+    else if (act === "draft" || act === "repay") {
+      if (act === "draft" && /\b(e\.?ctc|expected\s+(ctc|salary|compensation|package)|(salary|ctc|compensation)\s+expectations?|current\s+(and|&|\/)\s+expected)\b/i.test(c.querySelector(".theirs pre")?.textContent || "") && !c.querySelector(".paybox"))
+        b.textContent = "Looking up the pay, then writing... (1-2 min)";
+      const r = await post(`/api/replies/${id}/draft${act === "repay" ? "?repay=true" : ""}`); if (r.error) say(r.error, true);
+    }
     else await patch(`/api/replies/${id}`, {status: act === "done" ? "done" : "new"});
     replyEdits.delete(id);
   } catch (err) { say(err.message, true); }
