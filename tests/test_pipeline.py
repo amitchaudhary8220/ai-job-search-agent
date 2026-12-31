@@ -1157,3 +1157,8 @@ def test_expected_ctc_question_looks_up_the_pay_and_keeps_the_22_floor(smtp, mon
     pipeline.draft_reply(r["id"], fresh_pay=True)                  # Look up the pay again
     assert looked == ["Acme Labs", "Acme Labs"]
     assert not llm.ASKS_CTC_RE.search("Thanks, have sent to TA")   # a plain thank-you never triggers a search
+
+
+def test_a_body_wrapped_in_json_twice_is_unwrapped():
+    assert llm.EmailBody(body='{"body":"Hi Sneha,\\n\\nThanks."}').body == "Hi Sneha,\n\nThanks."
+    assert llm.EmailBody(body="Hi Sneha, my notice period is 30 days.").body == "Hi Sneha, my notice period is 30 days."

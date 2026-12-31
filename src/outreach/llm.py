@@ -294,6 +294,23 @@ Return JSON: {{"body": "..."}}"""
 class EmailBody(BaseModel):
     body: str
 
+    @field_validator("body")
+    @classmethod
+    def _unwrap(cls, v: str) -> str:
+        """Now and then the model puts the whole JSON inside "body" ('{"body": "Hi ..."}'): take the text out."""
+        t = v.strip()
+        for _ in range(2):
+            if not (t.startswith("{") and '"body"' in t[:20]):
+                break
+            try:
+                t = str(json.loads(t)["body"]).strip()
+            except (ValueError, KeyError, TypeError):
+                m = re.match(r'\{\s*"body"\s*:\s*"(.*)"\s*\}\s*$', t, re.S)
+                if not m:
+                    break
+                t = m.group(1).encode().decode("unicode_escape", errors="ignore").strip()
+        return t
+
 
 NOTE_SYSTEM = """You write the note a job seeker pastes into a job site's application form (Wellfound, YC Work at
 a Startup, a company careers page). It is NOT an email: the site already shows their name, resume and links.
