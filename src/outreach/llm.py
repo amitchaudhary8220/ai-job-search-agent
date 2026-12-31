@@ -267,9 +267,8 @@ How to fill it:
 - <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
   ", open to <that city>", or ", open to remote" for a remote job; then "." If the profile states a
   notice period, add " Notice period: <it>."
-  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
-  rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
-  (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
+  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <range>." with exactly the
+  "Expected CTC to state" range given in the message (already worked out: never widen or change it). Never mention
   salary when the post does not ask. If the post asks for the current CTC, add "Current CTC: <the profile's>."
   Never state the current CTC when the post does not ask for it, nothing else.
 - Never write filler: "I'm writing to express my interest", "I would appreciate the opportunity",
@@ -333,9 +332,8 @@ How to fill it:
 - <FACTS>: "Based in Noida" plus, when the post's city is one the profile is open to (and not Noida),
   ", open to <that city>", or ", open to remote" for a remote job; then ". " If the profile states a notice
   period, add "Notice period: <it>."
-  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <it>." using the profile's
-  rule: when the post states a package that goes above 25 LPA, a range inside the post's range and not below 25 LPA
-  (post says 30-45 LPA -> "30-45 LPA"; post says 20-35 LPA -> "25-35 LPA"); otherwise "25-50 LPA". Never mention
+  If the post asks for expected CTC / salary expectations / ECTC, add "Expected CTC: <range>." with exactly the
+  "Expected CTC to state" range given in the message (already worked out: never widen or change it). Never mention
   salary when the post does not ask. If the post asks for the current CTC, add "Current CTC: <the profile's>."
   Never state the current CTC when the post does not ask for it, nothing else.
 - No greeting, no "I came across", no "my resume is attached", no call or meeting ask, no sign-off, no name.
@@ -397,6 +395,12 @@ def strip_signoff(body: str) -> str:
     return "\n\n".join(paragraphs)
 
 
+def _ctc_for(lead: dict) -> str:
+    """The tight expected-CTC range for this job (from the post's own pay, else your default): see expected_ctc."""
+    from .pipeline import expected_ctc  # here, not at the top: pipeline imports this module
+    return expected_ctc(lead.get("post_text") or "", None)["range"]
+
+
 def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
     focus = ""
     if resume and resume.get("use_for"):
@@ -411,6 +415,7 @@ def draft_first_email(lead: dict, resume: dict | None = None) -> EmailDraft:
         f"Location: {lead.get('location') or 'not given'}",
         f"Experience asked: {lead.get('experience') or 'not given'}",
         f"Found on: {SOURCE_NAMES.get(lead.get('source') or 'linkedin', lead.get('source'))}",
+        f"Expected CTC to state (only if the post asks): {_ctc_for(lead)}",
         "", "The post:", lead.get("post_text") or "(no post text)",
     ])
     body = ask_json(system, user, EmailBody, temperature=0.4).body
@@ -430,6 +435,7 @@ def draft_apply_note(lead: dict, resume: dict | None = None) -> EmailDraft:
         f"Location: {lead.get('location') or 'not given'}",
         f"Experience asked: {lead.get('experience') or 'not given'}",
         *([focus] if focus else []),
+        f"Expected CTC to state (only if the post asks): {_ctc_for(lead)}",
         "", "The job post:", lead.get("post_text") or "(no post text)",
     ])
     body = ask_json(system, user, EmailBody, temperature=0.4).body
@@ -591,10 +597,9 @@ Rules:
 - They ask something (notice period, availability, location, experience, expected CTC): answer only from the facts
   above. Location: the seeker is open to ANY location for now. When they ask about a location, relocation, working
   from office or a hybrid setup, the answer is yes ("Yes, I'm open to relocating to <their city>."; a "Preferred
-  location" field: "Open to any location"; "Current location": "Noida"). Never bring up location when they do not ask. Expected CTC: when the message below gives an "Expected CTC to state" line, write exactly that range, as
-  "My expected CTC is <range>." with no explanation of how it was worked out and no market data; without that
-  line, when the job post states a package that goes above 25 LPA, a range inside the post's range and not below
-  25 LPA, otherwise "25-50 LPA". Current CTC: only when they ask for it, the profile's figure, as "My current CTC is
+  location" field: "Open to any location"; "Current location": "Noida"). Never bring up location when they do not ask. Expected CTC: write exactly the "Expected CTC to state" range given in the message below, as "My expected CTC
+  is <range>.", with no explanation of how it was worked out and no market data; never widen or change it.
+  Current CTC: only when they ask for it, the profile's figure, as "My current CTC is
   <it>." When a fact is not above (a date, a document),
   write a placeholder in square brackets, like [date], for the seeker to fill in. Never guess one.
 {budget_rules}

@@ -44,6 +44,8 @@ class Settings:
     # Pay figures stay in .env (private), not in the code: 0 = not set
     ctc_floor_lpa: float = field(default_factory=lambda: float(_env("CTC_FLOOR_LPA", "0")))        # never ask below this
     ctc_walkaway_lpa: float = field(default_factory=lambda: float(_env("CTC_WALKAWAY_LPA", "0")))  # lowest you'd accept, for a strong role
+    ctc_default_range: str = field(default_factory=lambda: _env("CTC_DEFAULT_RANGE", ""))            # "24-28": when nothing is known
+    ctc_range_width: float = field(default_factory=lambda: float(_env("CTC_RANGE_WIDTH", "4")))     # a tight range, not "25-50"
     claude_effort: str = field(default_factory=lambda: _env("OUTREACH_EFFORT", "medium"))  # low/medium/high, every call
     claude_bin: str = field(default_factory=lambda: _env("CLAUDE_BIN") or shutil.which("claude") or "claude")
     inception_api_key: str = field(default_factory=lambda: _env("INCEPTION_API_KEY"))

@@ -1124,13 +1124,17 @@ def test_learning_merges_by_topic_and_keeps_separate_topics_apart(monkeypatch):
 def test_expected_ctc_question_looks_up_the_pay_and_keeps_the_22_floor(smtp, monkeypatch):
     from outreach.pipeline import expected_ctc
     monkeypatch.setattr(settings, "ctc_floor_lpa", 22.0)
-    # the post's own range wins when it goes above 25 LPA, never below 25
-    assert expected_ctc("Salary: 20-40 LPA", None)["range"] == "25-40 LPA"
-    # else the company's pay for the role, raised to the 22 floor
-    assert expected_ctc("", {"found": True, "low_lpa": 24, "high_lpa": 36})["range"] == "24-36 LPA"
+    monkeypatch.setattr(settings, "ctc_default_range", "24-28")
+    # always a tight range (4 LPA), never "25-50": from the middle of the post's own range up
+    assert expected_ctc("Salary: 20-40 LPA", None)["range"] == "30-34 LPA"
+    assert expected_ctc("Budget 15-25 LPA", None)["range"] == "22-25 LPA"        # the floor, within the post's top
+    # else from the middle of what the company pays, raised to the 22 floor
+    assert expected_ctc("", {"found": True, "low_lpa": 18, "high_lpa": 30})["range"] == "24-28 LPA"
     low = expected_ctc("", {"found": True, "low_lpa": 12, "high_lpa": 20})
-    assert low["range"] == "22-27 LPA" and "22 LPA floor" in low["why"]
-    assert expected_ctc("", {"found": False})["range"] == "25-50 LPA"            # nothing found: the default
+    assert low["range"] == "22-26 LPA" and "22 LPA floor" in low["why"]
+    assert expected_ctc("", {"found": False})["range"] == "24-28 LPA"            # nothing found: your default
+    monkeypatch.setattr(settings, "ctc_default_range", "")
+    assert expected_ctc("", None)["range"] == "22-26 LPA"                        # no default set: floor and up
 
     pipeline.add_leads([{"post_text": POST}])
     approve_all_and_send()
@@ -1146,10 +1150,10 @@ def test_expected_ctc_question_looks_up_the_pay_and_keeps_the_22_floor(smtp, mon
     monkeypatch.setattr(llm, "draft_reply", lambda lead, reply, ctc="": told.append(ctc) or real(lead, reply, ctc))
     pipeline.check_replies()
     [r] = pipeline.list_replies()
-    assert looked == ["Acme Labs"] and told == ["22-30 LPA"]
-    assert r["pay"]["range"] == "22-30 LPA" and r["pay"]["research"]["sources"][0]["site"] == "AmbitionBox"
+    assert looked == ["Acme Labs"] and told == ["24-28 LPA"]
+    assert r["pay"]["range"] == "24-28 LPA" and r["pay"]["research"]["sources"][0]["site"] == "AmbitionBox"
     pipeline.draft_reply(r["id"])                                  # Write again: the research is kept, not repeated
-    assert looked == ["Acme Labs"] and told[-1] == "22-30 LPA"
+    assert looked == ["Acme Labs"] and told[-1] == "24-28 LPA"
     pipeline.draft_reply(r["id"], fresh_pay=True)                  # Look up the pay again
     assert looked == ["Acme Labs", "Acme Labs"]
     assert not llm.ASKS_CTC_RE.search("Thanks, have sent to TA")   # a plain thank-you never triggers a search

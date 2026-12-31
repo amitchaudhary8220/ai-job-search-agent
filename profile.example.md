@@ -19,7 +19,7 @@ Experience: N+ years as a backend engineer (Mon YYYY to now).
 Notice period: NN days.
 Date of birth (state it only when a form asks for it): DD/MM/YYYY.
 Current CTC (state it only when a post or HR asks for it): NN LPA.
-Expected CTC (state it only when a post asks for it): NN-NN LPA for <roles>. When the post itself states a package above that, ask within the post's range.
+Expected CTC (state it only when a post asks for it): the app works out a tight range per job (CTC_DEFAULT_RANGE, CTC_FLOOR_LPA in .env).
 
 ## Current job: Company, City
 - Title since Mon YYYY.

@@ -414,28 +414,39 @@ def _reply_row(con, rid: int):
 
 
 def expected_ctc(post_text: str, research: dict | None) -> dict:
-    """The expected CTC to state, and why: never below CTC_FLOOR_LPA (22).
-    1. The post states a package going above 25 LPA: inside the post's range, not below 25.
-    2. Else what the company pays for the role (AmbitionBox / Glassdoor / Levels.fyi), raised to the floor.
-    3. Else your default range, 25-50 LPA."""
-    floor = settings.ctc_floor_lpa
+    """The expected CTC to state, and why: always a tight range (CTC_RANGE_WIDTH, 4 LPA), never "25-50", and its
+    bottom never below CTC_FLOOR_LPA. A wide range reads as a guess, and HRs anchor on its bottom number.
+    1. The post states its pay: from the middle of it up (20-40 LPA -> 30-34), within its top.
+    2. Else what the company pays for the role (AmbitionBox / Glassdoor / Levels.fyi): from its middle up.
+    3. Else your default range (CTC_DEFAULT_RANGE, e.g. 24-28)."""
+    floor, width = settings.ctc_floor_lpa, settings.ctc_range_width
     post = salary_lpa(post_text or "")
-    if post and post["hi"] > 25:
-        lo, hi = max(25.0, post["lo"], floor), post["hi"]
-        why = f"the job post's own range ({post['text']}), not below 25 LPA"
+    lo = hi = None
+    if post and post["hi"] and post["hi"] >= max(floor, 1):
+        p_lo = post["lo"] or post["hi"] * 0.6          # "up to 30 LPA": treat as roughly 18-30
+        lo = max(floor, (p_lo + post["hi"]) / 2)
+        hi = max(min(post["hi"], lo + width), lo + 2)
+        why = f"from the middle of the job post's own range ({post['text']}) up"
     elif research and research.get("found") and research.get("high_lpa"):
         r_lo = research.get("low_lpa") or research["high_lpa"]
-        lo = max(floor, r_lo)
-        hi = max(research["high_lpa"], lo + 5)
-        why = (f"what the company pays for this role ({r_lo:g}-{research['high_lpa']:g} LPA)"
-               + (f", raised to your {floor:g} LPA floor" if r_lo < floor or research["high_lpa"] < lo + 5 else ""))
+        mid = (r_lo + research["high_lpa"]) / 2
+        lo = max(floor, mid)
+        hi = lo + width
+        why = (f"from the middle of what the company pays for this role ({r_lo:g}-{research['high_lpa']:g} LPA) up"
+               + (f", raised to your {floor:g} LPA floor" if mid < floor else ""))
         if research["high_lpa"] < floor * 0.75:
             why += ". Their figures are far below your floor, so they may say it is above budget"
     else:
-        lo, hi = max(25.0, floor), 50.0
-        why = "no figures found for this company: your default range"
-    rng = f"{round(lo)}-{round(hi)} LPA"
-    return {"range": rng, "why": why, "floor": floor}
+        m = re.match(r"\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)", settings.ctc_default_range or "")
+        if m:
+            lo, hi = max(floor, float(m.group(1))), max(float(m.group(2)), max(floor, float(m.group(1))) + 2)
+            why = "no pay figures for this job: your default range (CTC_DEFAULT_RANGE)"
+        elif floor:
+            lo, hi = floor, floor + width
+            why = "no pay figures for this job: your floor and up"
+        else:
+            return {"range": "open to discussion based on the role", "why": "no pay figures and no floor set", "floor": floor}
+    return {"range": f"{round(lo)}-{round(hi)} LPA", "why": why, "floor": floor}
 
 
 def draft_reply(rid: int, fresh_pay: bool = False) -> dict:
@@ -454,6 +465,8 @@ def draft_reply(rid: int, fresh_pay: bool = False) -> dict:
             with db.connect() as con:
                 con.execute("UPDATE replies SET pay = ? WHERE id = ?", (json.dumps(pay), rid))
         ctc = pay["range"]
+    else:
+        ctc = expected_ctc(r.get("post_text") or "", None)["range"]
     try:
         body, error = llm.draft_reply(r, r, ctc=ctc), None
     except Exception as ex:  # noqa: BLE001
