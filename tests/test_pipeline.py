@@ -1162,3 +1162,30 @@ def test_expected_ctc_question_looks_up_the_pay_and_keeps_the_22_floor(smtp, mon
 def test_a_body_wrapped_in_json_twice_is_unwrapped():
     assert llm.EmailBody(body='{"body":"Hi Sneha,\\n\\nThanks."}').body == "Hi Sneha,\n\nThanks."
     assert llm.EmailBody(body="Hi Sneha, my notice period is 30 days.").body == "Hi Sneha, my notice period is 30 days."
+
+
+def test_not_replying_to_spam_blocks_the_company_and_sends_nothing(smtp, monkeypatch):
+    pipeline.add_leads([{"post_text": POST}])
+    approve_all_and_send()
+    monkeypatch.setattr(mailer, "fetch_replies", lambda checks, known=frozenset(): [
+        m for m in [reply_msg("<r9@acmelabs.example>", "Pay 5000 to confirm your interview slot")] if m["message_id"] not in known])
+    pipeline.check_replies()
+    [r] = pipeline.list_replies()
+    before = len(smtp.messages)
+    out = pipeline.update_reply(r["id"], status="rejected", reason="spam", block=True)
+    assert out["blocked"] == ["Acme Labs", "acmelabs.example"] and len(smtp.messages) == before   # nothing sent
+    [r] = pipeline.list_replies()
+    assert (r["status"], r["reject_reason"]) == ("rejected", "spam or scam")
+    with pytest.raises(ValueError):
+        pipeline.send_reply(r["id"], "Hi")                       # a reply you rejected can't go out by accident
+    # a new post from that company (any spelling) or that domain is skipped before any Claude call
+    rep = pipeline.add_leads([{"post_text": "Acme Labs Pvt Ltd hiring backend engineers, mail jobs@acmelabs.example",
+                               "company": "Acme Labs Pvt Ltd", "hr_email": "jobs@acmelabs.example"}])
+    assert rep["added"] == [] and rep["blocked"] and "spam or scam" in rep["blocked"][0]["why"]
+    # undo: back to "needs an answer", and the blocks it made are gone
+    pipeline.update_reply(r["id"], status="new")
+    assert pipeline.list_replies()[0]["status"] == "new" and pipeline.blocked_list() == []
+    # a Gmail sender: only that one address is blocked, never all of gmail.com
+    with db.connect() as con:
+        assert db.block(con, None, "someone@gmail.com", "other") == ["someone@gmail.com"]
+        assert db.is_blocked(con, None, "other@gmail.com") is None

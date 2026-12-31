@@ -326,6 +326,14 @@ details.post pre{white-space:pre-wrap;font:13px/1.6 var(--sans);background:var(-
 .avatar{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--accent-soft);color:var(--accent)}
 .avatar.auto{background:var(--panel);color:var(--muted)}
 .theirs{margin-top:14px}
+.reject-box{margin-top:10px;padding:10px 12px;border:1px dashed var(--rule);border-radius:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.reject-box .hint{flex-basis:100%;margin:0}
+.reject-box button.bad{color:var(--bad);border-color:var(--bad)}
+.reject-box .chk{display:flex;gap:6px;align-items:center}
+.blocked-box{margin:0 0 12px;font-size:14px}
+.blocked-box summary{cursor:pointer;color:var(--muted)}
+.blocked-box ul{margin:6px 0;padding-left:18px}
+.blocked-box li{margin:4px 0}
 .paybox{margin-top:14px;padding:12px 14px;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:10px;background:color-mix(in srgb, var(--accent) 5%, transparent)}
 .paybox p{margin:6px 0}
 .paybox ul{margin:6px 0;padding-left:18px;font-size:14px;line-height:1.55}
@@ -1479,12 +1487,13 @@ const replyEdits = new Map();  // reply id -> the answer you typed but have not 
 // Status filter: works on what is already loaded, so it never calls Claude or Gmail
 const REPLY_FILTERS = [["all", "All", () => true], ["new", "Needs an answer", (r) => r.status === "new"],
   ["sent", "Answered", (r) => r.status === "sent"], ["auto", "Automatic", (r) => r.status === "done" && r.auto],
-  ["done", "No answer needed", (r) => r.status === "done" && !r.auto]];
-let replyFilter = "all", allReplies = [];
+  ["done", "No answer needed", (r) => r.status === "done" && !r.auto],
+  ["rejected", "Not replying", (r) => r.status === "rejected"]];
+let replyFilter = "all", allReplies = [], blockedList = [];
 async function loadReplies(force) {
-  allReplies = await api("/api/replies");
+  [allReplies, blockedList] = await Promise.all([api("/api/replies"), api("/api/blocked")]);
   const rs = allReplies.filter(REPLY_FILTERS.find((f) => f[0] === replyFilter)[2]);
-  const sig = "replies" + replyFilter + JSON.stringify(allReplies.map((r) => [r.id, r.status, r.draft, r.error]));
+  const sig = "replies" + replyFilter + JSON.stringify(allReplies.map((r) => [r.id, r.status, r.draft, r.error])) + blockedList.length;
   if (!force && sig === lastSig && $("list").firstElementChild) return;
   if (!force && $("list").contains(document.activeElement) && document.activeElement.dataset.r) return;  // you are typing
   lastSig = sig;
@@ -1492,7 +1501,11 @@ async function loadReplies(force) {
     const n = allReplies.filter(test).length;
     return k === "all" || n ? `<button class="${k === replyFilter ? "on" : ""}" data-rfilter="${k}">${label} · ${n}</button>` : "";
   }).join("")}</div>` : "";
-  $("list").innerHTML = chips + (rs.length ? `<div class="cards">${rs.map(replyCard).join("")}</div>`
+  const blockedBox = blockedList.length ? `<details class="blocked-box"><summary>Never emailed again · ${blockedList.length}</summary>
+    <p class="hint">New posts from these are skipped before any Claude call.</p>
+    <ul>${blockedList.map((b) => `<li><b>${esc(b.label)}</b> <span class="muted">${esc(b.kind)} · ${esc(b.reason || "")}</span>
+      <button class="ghost" data-unblock="${b.id}">Unblock</button></li>`).join("")}</ul></details>` : "";
+  $("list").innerHTML = chips + blockedBox + (rs.length ? `<div class="cards">${rs.map(replyCard).join("")}</div>`
     : allReplies.length ? `<div class="empty"><b>Nothing here</b>No reply has this status. ${link("replies", "Show all", "")}</div>`
     : `<div class="empty"><b>No replies yet</b>When an HR writes back, their message shows here with a short answer ready to edit and send. Check replies looks now; the night run checks too.</div>`);
 }
@@ -1500,11 +1513,16 @@ async function loadReplies(force) {
 function replyCard(r) {
   const who = r.from_name || r.from_addr;
   const pill = r.status === "sent" ? ["approved", "answered"] : r.status === "new" ? ["approved", "needs an answer"]
+    : r.status === "rejected" ? ["", "not replying"]
     : r.auto ? ["", "automatic"] : ["", "no answer needed"];
   const mine = replyEdits.get(r.id), draft = mine ?? r.draft ?? "";
   let answer;
   if (r.status === "sent") {
     answer = `<details class="post"><summary>Your answer, sent ${when(r.sent_at)}</summary><pre>${esc(r.draft)}</pre></details>`;
+  } else if (r.status === "rejected") {
+    const blocks = blockedList.filter((b) => b.reply_id === r.id).map((b) => b.label);
+    answer = `<div class="row"><p class="hint grow">Not replying: <b>${esc(r.reject_reason || "")}</b>. Nothing was sent to them.${blocks.length ? ` Never emailed again: ${esc(blocks.join(", "))}.` : ""}</p>
+      <button data-ract="reopen">Undo</button></div>`;
   } else if (r.status === "done") {
     answer = `<div class="row"><p class="hint grow">${!r.auto ? "Marked as no answer needed." : r.lead_status === "active" ? "An automatic message, not a person: no answer needed. It does not count as a reply, so your one follow-up still goes." : "An automatic message, not a person: no answer needed."}</p>
       <button data-ract="reopen">Answer anyway</button></div>`;
@@ -1519,6 +1537,15 @@ function replyCard(r) {
         <button data-ract="draft">${draft ? "Write again" : "Write a draft"}</button>
         <span class="grow"></span>
         <button class="ghost" data-ract="done">No answer needed</button>
+        <button class="ghost" data-ract="reject">Not replying…</button>
+      </div>
+      <div class="reject-box" hidden>
+        <label>Why <select data-r="reason">
+          <option value="spam">Spam or scam</option><option value="company">Company not good</option>
+          <option value="not_interested">Not interested</option><option value="other">Other</option></select></label>
+        <label class="chk"><input type="checkbox" data-r="block" checked> Never email this company or sender again</label>
+        <button class="bad" data-ract="rejectgo">Don't reply</button>
+        <p class="hint">Nothing is sent to them. You can undo it from the Not replying filter.</p>
       </div>`;
   }
   const pay = r.pay ? (() => {
@@ -1550,7 +1577,9 @@ $("list").addEventListener("input", (e) => {
     c.querySelector(".answer .label").insertAdjacentHTML("beforeend", ' · <span class="dirty">unsaved changes</span>'); }
 });
 
-$("list").addEventListener("click", (e) => {
+$("list").addEventListener("click", async (e) => {
+  const u = e.target.closest("[data-unblock]");
+  if (u) { await api(`/api/blocked/${u.dataset.unblock}`, {method: "DELETE"}); say("Unblocked: their posts can come in again."); return loadReplies(true); }
   const f = e.target.closest("[data-rfilter]"); if (!f) return;
   replyFilter = f.dataset.rfilter; loadReplies(true);
 });
@@ -1573,7 +1602,8 @@ $("list").addEventListener("click", async (e) => {
     setTimeout(() => { if (b.isConnected) { b.classList.remove("confirm"); b.textContent = "Send reply"; } }, 4000);
     return;
   }
-  const labels = {send: "Sending...", save: "Saving...", draft: "Writing...", done: "Saving...", reopen: "Opening...", repay: "Searching AmbitionBox, Glassdoor... (1-2 min)"};
+  if (act === "reject") { const box = c.querySelector(".reject-box"); box.hidden = !box.hidden; return; }
+  const labels = {send: "Sending...", save: "Saving...", draft: "Writing...", done: "Saving...", reopen: "Opening...", rejectgo: "Saving...", repay: "Searching AmbitionBox, Glassdoor... (1-2 min)"};
   b.disabled = true; b.textContent = labels[act];
   try {
     if (act === "send") {
@@ -1584,6 +1614,11 @@ $("list").addEventListener("click", async (e) => {
       if (act === "draft" && /\b(e\.?ctc|expected\s+(ctc|salary|compensation|package)|(salary|ctc|compensation)\s+expectations?|current\s+(and|&|\/)\s+expected)\b/i.test(c.querySelector(".theirs pre")?.textContent || "") && !c.querySelector(".paybox"))
         b.textContent = "Looking up the pay, then writing... (1-2 min)";
       const r = await post(`/api/replies/${id}/draft${act === "repay" ? "?repay=true" : ""}`); if (r.error) say(r.error, true);
+    }
+    else if (act === "rejectgo") {
+      const r = await patch(`/api/replies/${id}`, {status: "rejected", reason: c.querySelector('[data-r="reason"]').value,
+        block: c.querySelector('[data-r="block"]').checked});
+      say(r.blocked && r.blocked.length ? `Not replying. Never emailing again: ${r.blocked.join(", ")}.` : "Not replying. Nothing was sent.");
     }
     else await patch(`/api/replies/${id}`, {status: act === "done" ? "done" : "new"});
     replyEdits.delete(id);

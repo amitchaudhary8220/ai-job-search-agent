@@ -118,6 +118,12 @@ def init() -> None:
         # Added for "what is your expected CTC?" replies: the pay research and the range it led to (JSON)
         if "pay" not in [r[1] for r in con.execute("PRAGMA table_info(replies)")]:
             con.execute("ALTER TABLE replies ADD COLUMN pay TEXT")
+        # Replies you chose not to answer (spam, a company you don't want), and who never to email again
+        if "reject_reason" not in [r[1] for r in con.execute("PRAGMA table_info(replies)")]:
+            con.execute("ALTER TABLE replies ADD COLUMN reject_reason TEXT")
+        con.execute("""CREATE TABLE IF NOT EXISTS blocked (
+            id INTEGER PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL, label TEXT, reason TEXT,
+            reply_id INTEGER, created_at TEXT NOT NULL, UNIQUE (kind, value))""")
         # A send that was interrupted (Mac slept, process killed) left "sending": it may or may not have gone out.
         con.execute("""UPDATE emails SET status = 'failed', error = 'interrupted while sending: check Gmail Sent before approving again'
                        WHERE status = 'sending' AND sent_at < ?""",
@@ -202,6 +208,42 @@ def find_duplicate(con, post_url: str | None, hr_email: str | None,
            AND lower(trim(role)) = lower(trim(?)) AND created_at >= ? ORDER BY id DESC LIMIT 1""",
         (hr_email, company, role, cutoff)).fetchone()
     return row or recent_same_job(con, company, role)
+
+
+# Personal mail providers: block the one address, never the whole domain
+FREE_MAIL = {"gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.in", "outlook.com", "hotmail.com", "live.com",
+             "rediffmail.com", "icloud.com", "proton.me", "protonmail.com", "zoho.com", "aol.com"}
+
+
+def block(con, company: str | None, email: str | None, reason: str, reply_id: int | None = None) -> list[str]:
+    """Never email this company again: its name, plus the sender's work domain (or the one address on Gmail etc.)."""
+    added = []
+    rows = []
+    if company and _key(company, LEGAL_WORDS):
+        rows.append(("company", _key(company, LEGAL_WORDS), company.strip()))
+    if email and "@" in email:
+        domain = email.lower().rsplit("@", 1)[1].strip()
+        rows.append(("email", email.lower().strip(), email.strip()) if domain in FREE_MAIL else ("domain", domain, domain))
+    for kind, value, label in rows:
+        cur = con.execute("INSERT OR IGNORE INTO blocked (kind, value, label, reason, reply_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                          (kind, value, label, reason, reply_id, now()))
+        if cur.rowcount:
+            added.append(label)
+    return added
+
+
+def is_blocked(con, company: str | None, email: str | None) -> sqlite3.Row | None:
+    """The block entry that stops this lead, or None."""
+    checks = []
+    if company and _key(company, LEGAL_WORDS):
+        checks.append(("company", _key(company, LEGAL_WORDS)))
+    if email and "@" in email:
+        checks += [("email", email.lower().strip()), ("domain", email.lower().rsplit("@", 1)[1].strip())]
+    for kind, value in checks:
+        row = con.execute("SELECT * FROM blocked WHERE kind = ? AND value = ?", (kind, value)).fetchone()
+        if row:
+            return row
+    return None
 
 
 LEGAL_WORDS = {"pvt", "private", "ltd", "limited", "inc", "llp", "llc", "corp", "corporation", "co", "the"}

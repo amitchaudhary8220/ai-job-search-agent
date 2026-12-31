@@ -54,7 +54,7 @@ def _brief(lead) -> dict:
 # ---------- 1. leads in ----------
 
 def add_leads(items: list[dict], source: str = "manual") -> dict:
-    report = {"added": [], "duplicates": [], "rejected": []}
+    report = {"added": [], "duplicates": [], "rejected": [], "blocked": []}
     with db.connect() as con:
         resumes = db.list_resumes(con)
     resume_ids = {r["label"]: r["id"] for r in resumes}
@@ -64,8 +64,11 @@ def add_leads(items: list[dict], source: str = "manual") -> dict:
         item = {f: _clean(raw.get(f)) for f in TEXT_FIELDS}
         item["post_url"] = clean_url(item["post_url"])
         with db.connect() as con:  # cheap check first, so known duplicates cost no LLM call
-            dup = db.find_duplicate(con, item["post_url"], item["hr_email"], item["company"], item["role"])
-        if dup:
+            blk = db.is_blocked(con, item["company"], item["hr_email"])
+            dup = None if blk else db.find_duplicate(con, item["post_url"], item["hr_email"], item["company"], item["role"])
+        if blk:
+            report["blocked"].append({**_brief(item), "why": f"you blocked {blk['label']} ({blk['reason']})"})
+        elif dup:
             report["duplicates"].append({**_brief(item), "same_as": f"#{dup['id']} {dup['company']} - {dup['role']}"})
         else:
             todo.append(item)
@@ -484,13 +487,39 @@ def list_replies() -> list[dict]:
     return [{**dict(r), "pay": json.loads(r["pay"]) if r["pay"] else None} for r in rows]
 
 
-def update_reply(rid: int, draft: str | None = None, status: str | None = None) -> None:
+REJECT_REASONS = {"spam": "spam or scam", "company": "company not good", "not_interested": "not interested", "other": "other"}
+
+
+def update_reply(rid: int, draft: str | None = None, status: str | None = None,
+                 reason: str | None = None, block: bool = False) -> dict:
+    """status: new | done (no answer needed) | rejected (you won't answer: nothing is ever sent to them).
+    block: also never email this company / sender again. Back to new removes the blocks this reply made."""
+    out: dict = {"blocked": []}
     with db.connect() as con:
-        _reply_row(con, rid)
+        r = _reply_row(con, rid)
         if draft is not None:
             con.execute("UPDATE replies SET draft = ? WHERE id = ? AND status != 'sent'", (draft, rid))
         if status in ("new", "done"):
-            con.execute("UPDATE replies SET status = ? WHERE id = ? AND status != 'sent'", (status, rid))
+            con.execute("UPDATE replies SET status = ?, reject_reason = NULL WHERE id = ? AND status != 'sent'", (status, rid))
+            if status == "new":
+                con.execute("DELETE FROM blocked WHERE reply_id = ?", (rid,))
+        elif status == "rejected":
+            why = REJECT_REASONS.get(reason or "", "other")
+            con.execute("UPDATE replies SET status = 'rejected', reject_reason = ? WHERE id = ? AND status != 'sent'", (why, rid))
+            con.execute("UPDATE leads SET note = ? WHERE id = ?", (f"not replying: {why}", r["lead_id"]))
+            if block:
+                out["blocked"] = db.block(con, r["company"], r["from_addr"] or r["hr_email"], why, rid)
+    return out
+
+
+def blocked_list() -> list[dict]:
+    with db.connect() as con:
+        return [dict(x) for x in con.execute("SELECT * FROM blocked ORDER BY id DESC")]
+
+
+def unblock(bid: int) -> None:
+    with db.connect() as con:
+        con.execute("DELETE FROM blocked WHERE id = ?", (bid,))
 
 
 def send_reply(rid: int, body: str) -> dict:

@@ -104,7 +104,9 @@ class EmailEdit(BaseModel):
 
 class ReplyEdit(BaseModel):
     draft: str | None = None
-    status: str | None = None   # new | done (no answer needed)
+    status: str | None = None   # new | done (no answer needed) | rejected (you won't answer)
+    reason: str | None = None   # for rejected: spam | company | not_interested | other
+    block: bool = False         # for rejected: never email this company / sender again
 
 
 class ReplySend(BaseModel):
@@ -415,9 +417,20 @@ def reply_draft(rid: int, repay: bool = False):
 @app.patch("/api/replies/{rid}")
 def reply_edit(rid: int, edit: ReplyEdit):
     try:
-        pipeline.update_reply(rid, edit.draft, edit.status)
+        out = pipeline.update_reply(rid, edit.draft, edit.status, edit.reason, edit.block)
     except KeyError as e:
         raise HTTPException(404, str(e))
+    return {"ok": True, **out}
+
+
+@app.get("/api/blocked")
+def blocked():
+    return pipeline.blocked_list()
+
+
+@app.delete("/api/blocked/{bid}")
+def unblock(bid: int):
+    pipeline.unblock(bid)
     return {"ok": True}
 
 
